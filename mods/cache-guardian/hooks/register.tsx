@@ -1218,7 +1218,7 @@ export const register: Register = (on, options) => {
     const share = isCold ? await shareOf($, tk) : null
     const banner = isCold ? (
       <Box key="banner">
-        <Text backgroundColor="red" color="black" bold wrap="truncate-end">
+        <Text backgroundColor="red" color="black" bold wrap={e.surface === 'terminal' ? 'truncate-end' : 'wrap'}>
           {share === null
             ? ` ▲ Tu próximo mensaje reescribe ${formatTokens(tk)} tokens de contexto a precio completo `
             : ` ▲ Tu próximo mensaje cuesta ${formatShare(share)} de tu 5h: reescribe ${formatTokens(tk)} tokens de contexto `}
@@ -1226,7 +1226,32 @@ export const register: Register = (on, options) => {
       </Box>
     ) : null
 
+    // En la app de escritorio y el móvil el texto y los botones se miden en píxeles, no en celdas: la
+    // fila calculada para la terminal no cabe y los botones se salían por la derecha. Ahí los botones
+    // van en su propia fila, debajo de los datos, y los datos pasan a la línea siguiente si no caben.
+    const isTerminal = e.surface === 'terminal'
+    const pieces = info.flatMap((p, i) => (i > 0 ? [sep(`ss${i}`), p] : [p]))
+
     // Una línea en blanco arriba separa la franja del transcript (respuestas, avisos del motor).
+    if (!isTerminal) {
+      return (
+        <Box flexDirection="column" marginTop={1}>
+          {quotaRows}
+          {banner}
+          {info.length > 0 ? (
+            <Box key="session">
+              <Text wrap="wrap">{pieces}</Text>
+            </Box>
+          ) : null}
+          {buttons.length > 0 ? (
+            <Box key="buttons" flexWrap="wrap" columnGap={1}>
+              {buttons}
+            </Box>
+          ) : null}
+        </Box>
+      )
+    }
+
     return (
       <Box flexDirection="column" marginTop={1}>
         {quotaRows}
@@ -1234,7 +1259,7 @@ export const register: Register = (on, options) => {
         {info.length > 0 || buttons.length > 0 ? (
           <Box key="session" justifyContent="space-between" columnGap={2}>
             <Box flexShrink={1}>
-              <Text wrap="truncate-end">{info.flatMap((p, i) => (i > 0 ? [sep(`ss${i}`), p] : [p]))}</Text>
+              <Text wrap="truncate-end">{pieces}</Text>
             </Box>
             {buttons.length > 0 ? (
               <Box flexShrink={0} columnGap={1}>

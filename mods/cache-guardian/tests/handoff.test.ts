@@ -348,3 +348,27 @@ test('con la caché fría la franja dice el costo y destaca retomar limpio', asy
   expect((await ui.find({ key: 'compact' }))?.props.variant).toBeUndefined()
   await ui.unmount()
 })
+
+// En la app de escritorio los botones van en su propia fila: en la misma que los datos se salían por la derecha.
+test('en escritorio los botones van en una fila aparte', async ($, on) => {
+  const { f } = fakeSession(on, {
+    'cg.last.s1': { at: NOW - 2 * HOUR, tokens: 300_000, n: 6 },
+    'cg.ho.s1': { text: 'mío', at: NOW - 2 * HOUR, turns: 6, cwd: CWD, sessionId: 's1', isConsumed: false },
+  })
+  f.turns = 6
+  f.messages = history()
+  f.tokens = 300_000
+  await start($)
+  const ui = await $.ui.mount({
+    plugin: 'cache-guardian',
+    surface: 'desktop',
+    component: 'AbovePrompt',
+    props: { hasSurvey: false, bodyColumns: 90 } as never,
+  })
+  const row = await ui.find({ key: 'buttons' })
+  expect(row).toBeDefined()
+  expect(row?.props.flexWrap).toBe('wrap')
+  expect(await ui.find({ key: 'clean' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /reescribe 300k tokens/ })).toBeDefined()
+  await ui.unmount()
+})

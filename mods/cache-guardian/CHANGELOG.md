@@ -2,6 +2,12 @@
 
 Todos los cambios relevantes de `cache-guardian`. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [3.12.1] - 28/11/2026
+
+### Corregido
+
+- En la app de escritorio los botones de la franja (**Actualizar handoff**, **Retomar limpio**) se salían por la derecha y quedaban cortados. La app mide en píxeles y la fila pensada para la terminal no cabía. Fuera de la terminal los botones van ahora en su propia fila, debajo de los datos, y los datos y el aviso de caché fría pasan a la línea siguiente en vez de cortarse.
+
 ## [3.12.0] - 13/11/2026
 
 ### Corregido
