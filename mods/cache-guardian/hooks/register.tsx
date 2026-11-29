@@ -1021,24 +1021,27 @@ export const register: Register = (on, options) => {
     // punto entero, así que la frescura la da la última respuesta, no la última medición.
     const measuredAt = Math.max(await read($, quotaAt), end ?? 0)
     const windows = (cfg.showQuota ? await read($, quota) : []).filter(w => WINDOWS[w.kind] && w.resetsAt)
-    const quotaPieces = windows.map(w => {
+    // Fuera de la terminal la letra no es de ancho fijo: "5h" y "sem" ocupan distinto y las barras no
+    // arrancaban en el mismo punto. Ahí las etiquetas van en una columna aparte y las barras siempre
+    // apiladas, para compararlas de un vistazo.
+    const isTerminal = e.surface === 'terminal'
+    const isJoined = isWide && isTerminal
+    const quotaParts = windows.map(w => {
       const spec = WINDOWS[w.kind]!
-      const label = isWide ? spec.label.trim() : spec.label
+      const label = isJoined || !isTerminal ? spec.label.trim() : spec.label
       const v = quotaView(w.percentUsed, Date.parse(w.resetsAt!), spec.ms, now, measuredAt, cfg.quotaWarn)
       if (v.kind === 'renewed') {
-        return (
-          <Text key={w.kind} dimColor>
-            {label} renovada
-          </Text>
-        )
+        return { key: w.kind, label, body: <Text key={`${w.kind}b`} dimColor>renovada</Text> }
       }
       const tone = PACE_COLOR[v.tone]
       const outlook = formatOutlook(v.projected, v.dryMs, v.isFloor)
 
-      return (
-        <Text key={w.kind}>
-          <Text dimColor>{label} </Text>
-          {barRuns(v.real, v.ideal, isWide ? 10 : 12).map((run, i) =>
+      return {
+        key: w.kind,
+        label,
+        body: (
+        <Text key={`${w.kind}b`}>
+          {barRuns(v.real, v.ideal, isJoined ? 10 : 12).map((run, i) =>
             // La barra es el tiempo (neutra) y el punto el consumo, en el color del ritmo.
             run.kind === 'fill' ? (
               <Text key={String(i)}>{run.text}</Text>
@@ -1059,13 +1062,35 @@ export const register: Register = (on, options) => {
           <Text color={tone}>{outlook}</Text>
           <Text dimColor> · ↻ {formatShort(v.leftMs)}</Text>
         </Text>
-      )
+        ),
+      }
     })
-    const quotaRows = isWide
-      ? quotaPieces.length > 0
-        ? [<Box key="quota">{quotaPieces.flatMap((p, i) => (i > 0 ? [sep(`qs${i}`), p] : [p]))}</Box>]
-        : []
-      : quotaPieces.map((p, i) => <Box key={`quota${i}`}>{p}</Box>)
+    // En la terminal, etiqueta y barra en el mismo texto (ancho fijo: "5h " ya alinea con "sem").
+    const quotaPieces = quotaParts.map(q => (
+      <Text key={q.key}>
+        <Text dimColor>{q.label} </Text>
+        {q.body}
+      </Text>
+    ))
+    const quotaRows =
+      quotaParts.length === 0
+        ? []
+        : !isTerminal
+          ? [
+              <Box key="quota" columnGap={1}>
+                <Box flexDirection="column" flexShrink={0}>
+                  {quotaParts.map(q => (
+                    <Text key={`${q.key}l`} dimColor>
+                      {q.label}
+                    </Text>
+                  ))}
+                </Box>
+                <Box flexDirection="column">{quotaParts.map(q => q.body)}</Box>
+              </Box>,
+            ]
+          : isJoined
+            ? [<Box key="quota">{quotaPieces.flatMap((p, i) => (i > 0 ? [sep(`qs${i}`), p] : [p]))}</Box>]
+            : quotaPieces.map((p, i) => <Box key={`quota${i}`}>{p}</Box>)
 
     // ── Zona 2: sesión ──
     const info = []
@@ -1229,7 +1254,6 @@ export const register: Register = (on, options) => {
     // En la app de escritorio y el móvil el texto y los botones se miden en píxeles, no en celdas: la
     // fila calculada para la terminal no cabe y los botones se salían por la derecha. Ahí los botones
     // van en su propia fila, debajo de los datos, y los datos pasan a la línea siguiente si no caben.
-    const isTerminal = e.surface === 'terminal'
     const pieces = info.flatMap((p, i) => (i > 0 ? [sep(`ss${i}`), p] : [p]))
 
     // Una línea en blanco arriba separa la franja del transcript (respuestas, avisos del motor).
@@ -1244,7 +1268,7 @@ export const register: Register = (on, options) => {
             </Box>
           ) : null}
           {buttons.length > 0 ? (
-            <Box key="buttons" flexWrap="wrap" columnGap={1}>
+            <Box key="buttons" flexWrap="wrap" columnGap={1} rowGap={1} marginTop={1}>
               {buttons}
             </Box>
           ) : null}

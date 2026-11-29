@@ -2,6 +2,13 @@
 
 Todos los cambios relevantes de `cache-guardian`. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [3.12.2] - 28/11/2026
+
+### Corregido
+
+- En la app de escritorio las barras de cuota no arrancaban en el mismo punto: "5h" y "sem" ocupan anchos distintos con una letra que no es de ancho fijo. Ahora las etiquetas van en una columna aparte y las dos barras quedan alineadas y apiladas, aunque la ventana sea ancha.
+- En la app de escritorio la fila de botones quedaba pegada a la línea de datos. Ahora lleva un espacio arriba.
+
 ## [3.12.1] - 28/11/2026
 
 ### Corregido
