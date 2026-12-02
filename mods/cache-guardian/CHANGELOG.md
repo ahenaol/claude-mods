@@ -2,6 +2,13 @@
 
 Todos los cambios relevantes de `cache-guardian`. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [3.13.0] - 02/12/2026
+
+### Cambiado
+
+- El contexto se mide contra el umbral en que Claude Code compacta solo, no contra la ventana del modelo. Claude Code ahora puede compactar mucho antes de llenar la ventana (por ejemplo, a los 400k en un modelo de 1M), así que `118k/1M 12%` pasa a ser `118k/400k 30%`. El umbral se lee del desglose de `/context` al arrancar, tras compactar, tras `/model` y tras `/autocompact`. Si la compactación automática está apagada o Claude Code no da el umbral, se sigue usando la ventana del modelo.
+- `fullPercent` pasa de 70 a 85 y se mide sobre ese umbral: el rojo y el aviso `compacta o retoma limpio` salen cuando falta poco para la compactación automática, con margen para un handoff. Con la medida anterior (70 % de 1M, unos 700k) el aviso no llegaba a salir, porque la compactación saltaba antes.
+
 ## [3.12.2] - 28/11/2026
 
 ### Corregido

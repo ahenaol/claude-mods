@@ -13,6 +13,8 @@ export type Fake = {
   messages: { role: 'user' | 'assistant'; text: string; toolUses: [] }[]
   tokens: number | undefined
   window: number
+  // Umbral de compactación automática que informa el desglose de /context; undefined, sin desglose.
+  compactAt: number | undefined
   // Costo acumulado de la sesión que informa el motor; sin él, el motor no lleva la cuenta.
   usd: number | undefined
   fork: { isAnswered: true; text: string; usage: object } | { isAnswered: false; reason: string; status?: number }
@@ -31,6 +33,7 @@ export function fakeSession(on: any, store: Record<string, unknown> = {}) {
     messages: [],
     tokens: undefined,
     window: 1_000_000,
+    compactAt: undefined,
     usd: undefined,
     fork: { isAnswered: true, text: '## Objetivo\nProbar el handoff.', usage: {} },
     forks: 0,
@@ -55,11 +58,17 @@ export function fakeSession(on: any, store: Record<string, unknown> = {}) {
   on('session.turns', () => ({ value: f.turns }) as never)
   on('session.messages', () => ({ value: f.messages }) as never)
   on('session.model', () => ({ value: 'claude-opus-5-5' }) as never)
-  on('session.usage', () =>
+  on('session.usage', (_$: any, e: any) =>
     ({
       value: {
         startedAt: NOW,
-        context: { tokens: f.tokens, window: f.window },
+        context: {
+          tokens: f.tokens,
+          window: f.window,
+          ...(e?.breakdown && f.compactAt !== undefined
+            ? { breakdown: { autoCompactThreshold: f.compactAt, isAutoCompactEnabled: f.compactAt > 0 } }
+            : {}),
+        },
         rateLimits: [],
         ...(f.usd === undefined ? {} : { cost: { usd: f.usd } }),
       },

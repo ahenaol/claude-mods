@@ -2,6 +2,8 @@ import { expect, test } from 'claude-code/testing'
 
 import {
   cacheGlyph,
+  compactLimitOf,
+  contextLimit,
   cacheLevel,
   cacheStatus,
   formatSeconds,
@@ -292,4 +294,20 @@ test('nivel de la caché, reloj que se vacía y cuenta regresiva', () => {
   expect(formatSeconds(48_000)).toBe('0:48')
   expect(formatSeconds(60_000)).toBe('1:00')
   expect(formatSeconds(-5)).toBe('0:00')
+})
+
+// El contexto se mide contra el umbral de compactación automática cuando es menor que la ventana.
+test('contextLimit prefiere el umbral de compactación', () => {
+  expect(compactLimitOf({ autoCompactThreshold: 400_000, isAutoCompactEnabled: true })).toBe(400_000)
+  expect(compactLimitOf({ autoCompactThreshold: 400_000, isAutoCompactEnabled: false })).toBe(0)
+  expect(compactLimitOf({ isAutoCompactEnabled: true })).toBe(0)
+  expect(compactLimitOf(null)).toBe(0)
+  expect(contextLimit(1_000_000, 400_000)).toBe(400_000)
+  expect(contextLimit(1_000_000, 0)).toBe(1_000_000)
+  expect(contextLimit(200_000, 400_000)).toBe(200_000)
+  expect(contextLimit(0, 400_000)).toBe(400_000)
+  // Al 85 % de 400k (340k) ya es rojo; antes, con la ventana de 1M, no lo sería.
+  const hint = { soft: 100_000, fullPercent: 85, taskDone: false, turnsSinceHandoff: 0, longTurns: 30 }
+  expect(contextHint({ ...hint, tokens: 345_000, window: contextLimit(1_000_000, 400_000) })?.kind).toBe('full')
+  expect(contextHint({ ...hint, tokens: 345_000, window: 1_000_000 })?.kind).toBe('heavy')
 })

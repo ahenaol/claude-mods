@@ -372,3 +372,20 @@ test('en escritorio los botones van en una fila aparte', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: /reescribe 300k tokens/ })).toBeDefined()
   await ui.unmount()
 })
+
+// La franja mide el contexto contra el umbral de compactación, no contra la ventana del modelo.
+test('la franja mide el contexto contra el umbral de compactación', async ($, on) => {
+  const { f } = fakeSession(on)
+  f.compactAt = 400_000
+  await start($)
+  await turn($, f, 345_000)
+  const ui = await $.ui.mount({
+    plugin: 'cache-guardian',
+    surface: 'terminal',
+    component: 'AbovePrompt',
+    props: { hasSurvey: false } as never,
+  })
+  expect(await ui.find({ type: 'Text', text: /345k\/400k/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /86%/ })).toBeDefined()
+  await ui.unmount()
+})

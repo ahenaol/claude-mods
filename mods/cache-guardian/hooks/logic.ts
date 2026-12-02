@@ -416,10 +416,24 @@ export const formatShare = (p: number): string => (p < 1 ? '<1%' : `≈${Math.ro
 
 export const isHighEffort = (effort: string): boolean => effort === 'xhigh' || effort === 'max'
 
+// Umbral en el que Claude Code compacta solo, leído del desglose de /context: 0 si está apagado o
+// no hay desglose. Desde finales de 2026 la cuenta puede fijarlo muy por debajo de la ventana del
+// modelo (por ejemplo 400k en una de 1M), y es el límite que de verdad cuenta.
+export const compactLimitOf = (b: { autoCompactThreshold?: number; isAutoCompactEnabled?: boolean } | null | undefined): number =>
+  b && b.isAutoCompactEnabled && typeof b.autoCompactThreshold === 'number' && b.autoCompactThreshold > 0
+    ? b.autoCompactThreshold
+    : 0
+
+// Contra qué se mide el contexto: el umbral de compactación si existe y es menor que la ventana del
+// modelo; si no, la ventana del modelo.
+export const contextLimit = (window: number, compactAt: number): number =>
+  compactAt > 0 && (window <= 0 || compactAt < window) ? compactAt : window
+
 export type ContextHint = { kind: 'full' | 'heavy' | 'task' | 'long'; text: string }
 
-// Por qué conviene cerrar la tarea y empezar limpio. Orden de prioridad: ventana casi llena
-// (la práctica común es compactar hacia el 70 %), contexto pesado (cuesta re-leerlo cada turno),
+// Por qué conviene cerrar la tarea y empezar limpio. Orden de prioridad: cerca del umbral de
+// compactación (`window` es contextLimit: avisa antes de que Claude Code compacte solo),
+// contexto pesado (cuesta re-leerlo cada turno),
 // commit reciente (proxy de "tarea terminada", solo hay en repos git) y sesión larga (sin git).
 export const contextHint = (a: {
   tokens: number
@@ -491,9 +505,9 @@ export const legend = (c: { minTokens: number; softTokens: number; fullPercent: 
     '  Punto dentro de la barra: vas por debajo del ritmo ideal; más allá de su final, por encima.',
     '  "~28%": ninguna sesión tuya tuvo respuestas en 15 min, el dato es el de la última. "renovada": la ventana ya se reinició.',
     '',
-    `Sesión:  opus-5-5 · medium  │  118k/1M 12%  │  ● caché vence en 59m  │  ${CHECK} handoff 12:53 +3`,
+    `Sesión:  opus-5-5 · medium  │  118k/400k 30%  │  ● caché vence en 59m  │  ${CHECK} handoff 12:53 +3`,
     '  Modelo y esfuerzo: xhigh y max en amarillo (gastan más cuota por turno).',
-    `  Contexto: amarillo desde ${formatTokens(c.softTokens)} (cada turno lo relee), rojo desde el ${c.fullPercent} % de la ventana.`,
+    `  Contexto: amarillo desde ${formatTokens(c.softTokens)} (cada turno lo relee), rojo desde el ${c.fullPercent} % del umbral de compactación.`,
     `  Caché (desde ${formatTokens(c.minTokens)}): el círculo se vacía con su vida (● ◕ ◑ ◔) · ● cian, respondiendo.`,
     '    Amarillo en los últimos 5 min · pastilla "VENCE EN 0:48" en el último minuto, con la acción principal destacada.',
     '    Fría (○): una línea roja dice cuánto reescribe tu próximo mensaje, y el resto de la sesión se atenúa.',

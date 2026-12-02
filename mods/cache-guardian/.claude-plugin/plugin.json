@@ -1,6 +1,6 @@
 {
   "name": "cache-guardian",
-  "version": "3.12.2",
+  "version": "3.13.0",
   "description": "Reloj de caché, cuota (5 h y semanal) frente al ritmo ideal, handoff preventivo y guardián del regreso",
   "author": {
     "name": "Alejandro Henao Loaiza",
@@ -66,9 +66,9 @@
     },
     "fullPercent": {
       "type": "number",
-      "title": "Ventana llena (%)",
-      "description": "Con este % de la ventana de contexto la franja sugiere compactar o retomar limpio",
-      "default": 70
+      "title": "Cerca de compactar (%)",
+      "description": "Con este % del umbral de compactación automática (o de la ventana, si no hay umbral) la franja sugiere compactar o retomar limpio",
+      "default": 85
     },
     "longTurns": {
       "type": "number",

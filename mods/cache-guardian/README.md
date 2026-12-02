@@ -8,7 +8,7 @@
 
 ```text
 5h ━━━●─────── 28% → 82% · ↻ 3h 22m  │  sem ●━━──────── 4% → 22% · ↻ 5d 17h
-opus-5-5 · medium  │  118k/1M 12%  │  ◕ caché vence en 42m  │  ✔︎ handoff 12:53 +6      [ Actualizar handoff ]
+opus-5-5 · medium  │  118k/400k 30%  │  ◕ caché vence en 42m  │  ✔︎ handoff 12:53 +6      [ Actualizar handoff ]
 ```
 
 ## Contenido
@@ -102,13 +102,13 @@ El modelo y el contexto se ven siempre. La caché, el handoff y los botones apar
 | Elemento | Significado |
 | --- | --- |
 | `opus-5-5 · medium` | Modelo y esfuerzo. El esfuerzo sale en amarillo con `xhigh` o `max`, que gastan más cuota por turno |
-| `221k/1M 22%` | Contexto frente a la ventana del modelo. Amarillo desde 100k (`softTokens`) y rojo desde el 70 % de la ventana (`fullPercent`) |
+| `221k/400k 55%` | Contexto frente al umbral en que Claude Code compacta solo (el de `/autocompact`, que puede estar muy por debajo de la ventana del modelo); sin ese umbral, frente a la ventana del modelo. Amarillo desde 100k (`softTokens`) y rojo desde el 85 % del umbral (`fullPercent`) |
 | `◕ caché vence en 42m` | Estado de la caché (ver [Alertas de caché](#alertas-de-caché)) |
 | `· renovada por el handoff` | El último uso de la caché fue escribir el handoff, no un turno tuyo: por eso el plazo volvió a empezar |
 | `✔︎ handoff 12:53 +6` | Hora del handoff guardado; `+6` son los turnos que todavía no incluye |
 | `◆ handoff de esta carpeta, de hace 3h` | Conversación nueva con un handoff pendiente de esa carpeta |
 
-Además se muestra un solo aviso de cierre de tarea, el primero que aplique: `compacta o retoma limpio` (ventana al 70 %), `¿tarea nueva? (commit hecho)` o `sesión larga (30 turnos)`.
+Además se muestra un solo aviso de cierre de tarea, el primero que aplique: `compacta o retoma limpio` (85 % del umbral de compactación), `¿tarea nueva? (commit hecho)` o `sesión larga (30 turnos)`.
 
 ## Alertas de caché
 
@@ -191,7 +191,7 @@ Las opciones se cambian desde `/config` o en `~/.claude/settings.json`, bajo `pl
 | `showQuota` | `true` | Mostrar la cuota |
 | `showModel` | `true` | Mostrar el modelo y el esfuerzo |
 | `quotaWarn` | 90 | % proyectado desde el que la barra de cuota pasa a amarillo |
-| `fullPercent` | 70 | % de la ventana desde el que se sugiere compactar o retomar limpio |
+| `fullPercent` | 85 | % del umbral de compactación automática (o de la ventana del modelo, si no hay umbral) desde el que se sugiere compactar o retomar limpio |
 | `longTurns` | 30 | Turnos sin un handoff nuevo desde los que se avisa de sesión larga |
 
 ## Privacidad

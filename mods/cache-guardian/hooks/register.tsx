@@ -3,6 +3,8 @@ import type { Register } from 'claude-code'
 
 import type { Guardian, Handoff, QuotaWindow } from '../types'
 import {
+  compactLimitOf,
+  contextLimit,
   HANDOFF_PROMPT,
   HANDOFF_TTL_MS,
   legend,
@@ -65,6 +67,8 @@ const isTaskDone = atom({ plugin: 'cache-guardian', key: 'isTaskDone' } as const
 const pending = atom({ plugin: 'cache-guardian', key: 'pending' } as const, null as Handoff | null)
 const guardian = atom({ plugin: 'cache-guardian', key: 'guardian' } as const, null as Guardian | null)
 const windowSize = atom({ plugin: 'cache-guardian', key: 'windowSize' } as const, 0)
+// Umbral de la compactación automática (0: apagada o sin leer). Ver compactLimitOf en logic.ts.
+const compactAt = atom({ plugin: 'cache-guardian', key: 'compactAt' } as const, 0)
 const modelName = atom({ plugin: 'cache-guardian', key: 'modelName' } as const, '')
 const effortLevel = atom({ plugin: 'cache-guardian', key: 'effortLevel' } as const, '')
 const quotaAt = atom({ plugin: 'cache-guardian', key: 'quotaAt' } as const, 0)
@@ -87,7 +91,7 @@ let cfg = {
   softTokens: 100000,
   hardTokens: 150000,
   quotaWarn: 90,
-  fullPercent: 70,
+  fullPercent: 85,
   longTurns: 30,
   ttl: 'auto',
   autoHandoff: true,
@@ -218,6 +222,15 @@ async function adoptQuota($: any) {
 async function touch($: any, at: number) {
   await update($, lastEnd, () => at)
   await remember($)
+}
+
+// Umbral de compactación de esta sesión. El desglose 'summary' se estima en local, sin solicitudes,
+// pero no es gratis: se lee al arrancar, tras compactar, tras /model y tras /autocompact, no en cada turno.
+async function refreshCompactAt($: any) {
+  const usage = await $.session.usage({ breakdown: 'summary' }).catch(() => null)
+  const breakdown = usage?.context?.breakdown
+  // Sin desglose (sesión sin enlazar, versión vieja) se conserva lo que había.
+  if (breakdown) await update($, compactAt, () => compactLimitOf(breakdown))
 }
 
 // Estado de la conversación activa, leído del motor y de $.store. Se llama al arrancar, al recargar
@@ -490,7 +503,11 @@ async function refreshModel($: any, command: string, args: string, output?: stri
     const fromSession = String(await $.session.model())
     // Tras /effort el modelo no cambia: vale el resuelto por el último turno, que es la clave de modelSettings.
     const model = command === 'model' ? fromSession : (await read($, modelName)) || fromSession
-    if (command === 'model') await update($, modelName, () => model)
+    if (command === 'model') {
+      await update($, modelName, () => model)
+      // Cada modelo tiene su ventana y su umbral de compactación.
+      await refreshCompactAt($)
+    }
     const settings = await $.settings.read().catch(() => null)
     const level = effortAfterCommand({ command, args, output, model, settings })
     if (level) await update($, effortLevel, () => level)
@@ -580,6 +597,7 @@ export const register: Register = (on, options) => {
       // Sin modelo todavía: se completa en el primer turno.
     }
     await restore($)
+    await refreshCompactAt($)
     await adoptQuota($)
     await $.command.register({ name: 'guardian', description: 'Explica cómo leer la franja de caché, cuota y handoff' })
     await $.command.register({ name: 'handoff', description: 'Escribe el handoff de esta conversación ahora' })
@@ -697,8 +715,11 @@ export const register: Register = (on, options) => {
   // Una compactación dentro del turno cobra sin pasar por turn.step: ese turno no sirve para el precio.
   on('session.compact', async ($, e, next) => {
     if (turnCost) turnCost.isDirty = true
+    const result = await next(e)
+    // /autocompact cambia el umbral; tras compactar es buen momento para releerlo.
+    await refreshCompactAt($)
 
-    return next(e)
+    return result
   })
 
   // Tokens y cuota llegan empujados por el motor.
@@ -947,6 +968,15 @@ export const register: Register = (on, options) => {
     return result
   })
 
+  // /autocompact mueve el umbral. Su selector puede guardar un instante después: se relee a los 3 s.
+  on('command.run', { command: 'autocompact' }, async ($, e, next) => {
+    const result = await next(e)
+    await refreshCompactAt($)
+    $.clock.after(3000, () => refreshCompactAt($))
+
+    return result
+  })
+
   on('command.run', { command: 'guardian' }, async ($, e, next) => {
     const model = (await read($, modelName)) || ''
     const rate = asSamples(await $.store.get(RATE_KEY))
@@ -978,7 +1008,7 @@ export const register: Register = (on, options) => {
     const ttl = await loadTtl($)
     const end = isStale ? null : await read($, lastEnd)
     const tk = isStale ? 0 : await read($, tokens)
-    const win = await read($, windowSize)
+    const win = contextLimit(await read($, windowSize), await read($, compactAt))
     const busy = Boolean(e.props.isWorking) || (await read($, isBusy))
     const saved = isStale ? null : fresh(await read($, handoff), now)
     const savedAt = saved ? formatClock(saved.at, now) : ''

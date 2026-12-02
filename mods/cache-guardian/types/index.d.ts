@@ -38,6 +38,8 @@ declare module 'claude-code' {
       pending: Handoff | null
       guardian: Guardian | null
       windowSize: number
+      // Umbral de la compactación automática; 0 si está apagada o no se ha leído.
+      compactAt: number
       modelName: string
       effortLevel: string
       quotaAt: number
