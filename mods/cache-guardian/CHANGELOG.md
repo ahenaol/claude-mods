@@ -144,6 +144,18 @@ Todos los cambios relevantes de `cache-guardian`. El formato sigue [Keep a Chang
 
 - Primera versión pública del diseño actual: franja de dos zonas (cuota y sesión), cuota de 5 h y semanal con proyección al renovar, reloj de caché, handoff preventivo y guardián del regreso.
 
+[3.13.1]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.13.1
+[3.13.0]: https://github.com/ahenaol/claude-mods/tree/abd8a1c/mods/cache-guardian
+[3.12.2]: https://github.com/ahenaol/claude-mods/tree/92e789a/mods/cache-guardian
+[3.12.1]: https://github.com/ahenaol/claude-mods/tree/17dfad8/mods/cache-guardian
+[3.12.0]: https://github.com/ahenaol/claude-mods/tree/01101a2/mods/cache-guardian
+[3.11.0]: https://github.com/ahenaol/claude-mods/tree/beaa903/mods/cache-guardian
+[3.10.1]: https://github.com/ahenaol/claude-mods/tree/6660785/mods/cache-guardian
+[3.10.0]: https://github.com/ahenaol/claude-mods/tree/ee378ab/mods/cache-guardian
+[3.9.0]: https://github.com/ahenaol/claude-mods/tree/46f07df/mods/cache-guardian
+[3.8.0]: https://github.com/ahenaol/claude-mods/tree/084cd09/mods/cache-guardian
+[3.7.0]: https://github.com/ahenaol/claude-mods/tree/9cbfc7d/mods/cache-guardian
+[3.6.0]: https://github.com/ahenaol/claude-mods/tree/2ec867b/mods/cache-guardian
 [3.5.0]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.5.0
 [3.4.1]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.4.1
 [3.4.0]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.4.0
