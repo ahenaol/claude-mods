@@ -1,14 +1,14 @@
 # cache-guardian
 
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-3.14.0-6a4fd8.svg)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-3.15.0-6a4fd8.svg)](CHANGELOG.md)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-%E2%89%A5%202.1.289-d97757.svg)](https://claude.com/claude-code)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](../../LICENSE)
 
 **Cuida tu cuota y tu caché de prompts en Claude Code.** El mod agrega encima del prompt una franja con tres cosas: tu consumo de cuota frente al ritmo ideal, el estado de la caché y una alerta que escala a medida que se acerca su vencimiento. También deja escrito un resumen de la conversación antes de que la caché venza, para que retomar no cueste re-leer todo el contexto.
 
 ```text
-5h ━━━▼─────── 28% → 82% · ↻ 3h 22m  │  sem ▼━━──────── 4% → 22% · ↻ 5d 17h
-opus-5-5 · medium  │  118k/400k 30%  │  ◕ caché vence en 42m  │  ✔︎ handoff 12:53 +6      [ Actualizar handoff ]
+── CUOTA ── 5h ━━━▼─────── 28% → 82% · ↻ 3h 22m ─ sem ▼━━──────── 4% → 22% · ↻ 5d 17h ──────────────
+── SESIÓN ─ opus-5-5 · medium │ 118k/400k 30% │ ◕ caché vence en 42m │ ✔︎ handoff 12:53 +6   Actualizar handoff
 ```
 
 ## Contenido
@@ -68,15 +68,17 @@ Para actualizar: `claude plugin marketplace update ahenaol-mods`, luego `claude 
 
 La franja tiene dos zonas fijas. Arriba va la cuota, que es de la cuenta y cambia despacio. Abajo va la sesión, con lo que decides antes de escribir.
 
+En la terminal cada zona abre con su título sobre una regla que llega hasta el borde (`── CUOTA ──`, `── SESIÓN ─`), como los encabezados de las pantallas de configuración de los ochenta y noventa. Desde 120 columnas las dos ventanas de cuota van en la fila del título; por debajo, la semanal baja a su propia fila, alineada con la de 5 h. Fuera de la terminal la letra no es de ancho fijo y la regla no cuadraría: ahí van solo las etiquetas.
+
 ### Cuota
 
 | Elemento | Significado |
 | --- | --- |
 | `▼` | Dónde vas, como el "usted está aquí" de un mapa: tu consumo real, en el color del ritmo. Dentro de la barra vas por debajo del ritmo ideal; más allá de su final, por encima |
-| `━` y `─` | `━` es el tiempo transcurrido de la ventana, en neutro: dónde deberías ir para llegar a la renovación justo en 100 %; `─` es lo que falta |
+| `━` y `─` | `━` es el tiempo transcurrido de la ventana, en el color de acento de tu tema (el mismo con que se suele pintar el avance de un sprint): dónde deberías ir para llegar a la renovación justo en 100 %; `─` es lo que falta |
 | `28%` | Consumo real de la ventana |
 | `→ 82%` | Proyección: con qué % llegarías al reinicio si sigues a este ritmo |
-| `→ −1d 19h` | Déficit: a este ritmo la cuota se acaba antes del reinicio y quedarías ese tiempo sin ella. Reemplaza al % cuando pasa de 100 |
+| `→ sin cuota 1d 19h` | Déficit: a este ritmo la cuota se acaba antes del reinicio y quedarías ese tiempo sin ella. Reemplaza al % cuando pasa de 100 |
 | `↻ 3h 22m` | Tiempo que falta para que la ventana se reinicie |
 | `~19%` | Ninguna de tus sesiones ha recibido respuestas en más de 15 minutos: el dato es de la última y puede quedarse corto |
 | `5h renovada` | La ventana se reinició durante la pausa |
@@ -91,7 +93,7 @@ proyección = real / max(ideal, piso) × 100   piso: 5 en la de 5 h, 20 en la se
 sin cuota  = duración_de_la_ventana × (1 − 100 / proyección)   si proyección > 100
 ```
 
-Al inicio de la ventana, antes del 5 % del tiempo en la de 5 h (15 min) y del 20 % en la semanal (~1d 10h), la proyección divide como si ya hubiera pasado ese tramo, para que una ráfaga inicial no se extrapole a toda la ventana. Ese valor es una cota inferior y se marca así: `→ ≥55%` o, con déficit, `→ −4d 4h+`. Si sale rojo, el ritmo real es igual o peor.
+Al inicio de la ventana, antes del 5 % del tiempo en la de 5 h (15 min) y del 20 % en la semanal (~1d 10h), la proyección divide como si ya hubiera pasado ese tramo, para que una ráfaga inicial no se extrapole a toda la ventana. Ese valor es una cota inferior y se marca así: `→ ≥55%` o, con déficit, `→ sin cuota ≥4d 4h`. Si sale rojo, el ritmo real es igual o peor.
 
 El ideal semanal corre 24/7, así que la proyección de la semana sale baja después de las noches y los fines de semana. La proyección supone un ritmo constante: una ráfaga al inicio de la ventana la dispara.
 
@@ -166,7 +168,7 @@ El handoff se genera con una consulta aparte sobre la conversación. Esa consult
 
 Escribir el handoff lee la caché, y leerla la renueva: el plazo vuelve a empezar desde ese momento y la franja lo marca con `· renovada por el handoff`. Es un efecto de la API, no una lectura vieja. Si sigues sin escribir, la caché vence una hora después (con TTL de 1 h) y sale la alerta roja; el handoff automático no se repite mientras no haya turnos nuevos.
 
-**Guardián del regreso.** Si vuelves con la caché fría y un contexto grande, al pulsar Enter el mod retiene tu mensaje y te ofrece cuatro opciones:
+**Guardián del regreso.** Si vuelves con la caché fría y un contexto grande, al pulsar Enter el mod retiene tu mensaje y te ofrece cuatro opciones en un cuadro de doble línea:
 
 | Opción | Cuándo usarla |
 | --- | --- |
@@ -192,7 +194,7 @@ Las opciones se cambian desde `/config` o en `~/.claude/settings.json`, bajo `pl
 | `showModel` | `true` | Mostrar el modelo y el esfuerzo |
 | `quotaWarn` | 90 | % proyectado desde el que la barra de cuota pasa a amarillo |
 | `fullPercent` | 85 | % del umbral de compactación automática (o de la ventana del modelo, si no hay umbral) desde el que se sugiere compactar o retomar limpio |
-| `weeklyDays` | `all` | Cómo se mide el ritmo de la semanal. `all`, en tiempo corrido; `workdays`, solo en días hábiles (lunes a viernes, sin los festivos de `holidays`): el sábado, el domingo y un festivo no suben el ideal, así que el lunes no arranca con cuota "atrasada" que nadie iba a gastar |
+| `weeklyDays` | `all` | Cómo se mide el ritmo de la semanal. `all`, en tiempo corrido; `workdays`, solo en días hábiles (lunes a viernes, sin los festivos de `holidays`): el sábado, el domingo y un festivo no suben el ideal, así que el lunes no arranca con cuota "atrasada" que nadie iba a gastar. El tiempo sin cuota también se cuenta en tiempo hábil: llegar a 100 % el viernes en la noche no se muestra como dos días sin cuota |
 | `holidays` | vacío | Con `weeklyDays` en `workdays`, fechas `AAAA-MM-DD` separadas por coma que no cuentan como hábiles. Los días se cortan a la medianoche de tu hora local |
 | `longTurns` | 30 | Turnos sin un handoff nuevo desde los que se avisa de sesión larga |
 

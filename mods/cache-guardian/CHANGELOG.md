@@ -2,6 +2,19 @@
 
 Todos los cambios relevantes de `cache-guardian`. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [3.15.0] - 17/12/2026
+
+### Cambiado
+
+- Look retro en la terminal: cada zona de la franja abre con su título sobre una regla que llega al borde, `── CUOTA ── 5h ━━━▼─── … ────` y `── SESIÓN ─ opus-5-5 │ 118k/400k 30% │ … ────`. El tramo `━` de la barra, el tiempo transcurrido, pasa de neutro al color de acento del tema. Fuera de la terminal no hay reglas, porque la letra no es de ancho fijo.
+- Las dos ventanas de cuota comparten fila desde 120 columnas (antes 100). Por debajo, la semanal baja a su propia fila, alineada con la de 5 h.
+- El guardián del regreso se abre en un cuadro de doble línea, en el color de la caché fría.
+- El déficit dice `sin cuota 1d 19h` en vez de `−1d 19h`, y la cota inferior `sin cuota ≥4d 4h` en vez de `−4d 4h+`. El signo menos no se entendía sin leer la leyenda.
+
+### Corregido
+
+- Con `weeklyDays` en `workdays`, el tiempo sin cuota se cuenta en tiempo hábil, igual que el ideal. Antes se contaba en tiempo corrido: llegar a 100 % el viernes en la noche con renovación el lunes a las 9:00 salía en rojo como `−2d 11h`, aunque el fin de semana no se trabaja.
+
 ## [3.14.0] - 17/12/2026
 
 ### Agregado
@@ -157,6 +170,7 @@ Todos los cambios relevantes de `cache-guardian`. El formato sigue [Keep a Chang
 
 - Primera versión pública del diseño actual: franja de dos zonas (cuota y sesión), cuota de 5 h y semanal con proyección al renovar, reloj de caché, handoff preventivo y guardián del regreso.
 
+[3.15.0]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.15.0
 [3.14.0]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.14.0
 [3.13.2]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.13.2
 [3.13.1]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.13.1

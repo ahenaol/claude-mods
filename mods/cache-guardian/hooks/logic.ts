@@ -11,6 +11,28 @@ export const WINDOWS: Record<string, { label: string; ms: number }> = {
 // ✔ forzado a texto (U+FE0E): una columna y sin versión emoji en ninguna terminal.
 export const CHECK = '\u2714\uFE0E'
 
+// ── Look retro (3.15.0) ──
+// Cada zona de la franja abre con su título sobre una regla, como los encabezados de las pantallas de
+// configuración de los ochenta y noventa: "── CUOTA ── …contenido… ────". Los dos prefijos miden lo
+// mismo para que el contenido de las dos zonas arranque en la misma columna.
+export const ZONE_PREFIX = { quota: ['── ', 'CUOTA', ' ── '], session: ['── ', 'SESIÓN', ' ─ '] } as const
+export const ZONE_PREFIX_CELLS = 12
+
+// Desde este ancho las dos ventanas de cuota van en una sola fila. Con "sin cuota 4d 23h" en las dos,
+// la fila mide unas 118 celdas: por debajo de 120 se apilan para no cortar el final.
+export const JOIN_COLUMNS = 120
+
+// Celdas que ocupa un texto en la terminal: un carácter por celda, sin contar los selectores de
+// variación (el U+FE0E de CHECK). Todos los símbolos de la franja son de una celda.
+export const cells = (text: string): number => [...text].filter(c => c !== '\uFE0E' && c !== '\uFE0F').length
+
+// La regla que completa una fila hasta el borde: un espacio y `─`. Vacía si no caben al menos dos,
+// para que la fila nunca pase a la línea siguiente.
+export const ruleFill = (columns: number, used: number): string => {
+  const n = columns - used - 1
+  return n >= 2 ? ` ${'─'.repeat(n)}` : ''
+}
+
 export type Ttl = '1h' | '5m'
 
 export const ttlMs = (ttl: Ttl): number => (ttl === '5m' ? 5 * MINUTE : HOUR)
@@ -177,18 +199,19 @@ export const workIdealPercent = (resetsAtMs: number, windowMs: number, now: numb
   return Math.min(100, Math.max(0, (workMs(start, Math.min(now, resetsAtMs), w) / total) * 100))
 }
 
-// En días hábiles, el tiempo seco es desde el momento en que llegarías a 100 % hasta la renovación:
-// ese momento es cuando lo hábil transcurrido es 100 / proyección del total.
+// En días hábiles, el tiempo seco es el tiempo hábil entre el momento en que llegarías a 100 % y la
+// renovación: ese momento es cuando lo hábil transcurrido es 100 / proyección del total. Se cuenta en
+// tiempo hábil, no corrido (3.15.0): llegar a 100 % el viernes en la noche con renovación el lunes
+// temprano no es quedarse "2d 11h" sin cuota, porque el fin de semana no se trabaja. Así el tiempo
+// seco es la misma fracción del tiempo hábil que la regla del ruido (DRY_NOISE) mide.
+// Una ventana sin días hábiles vuelve al tiempo corrido, como el ideal.
 export const workDryMs = (projected: number, resetsAtMs: number, windowMs: number, w: Workdays): number => {
   if (projected <= 100) return 0
   const start = resetsAtMs - windowMs
-  let left = workMs(start, resetsAtMs, w) * (100 / projected)
-  for (const [s, e] of workSpans(start, resetsAtMs, w)) {
-    if (left <= e - s) return resetsAtMs - (s + left)
-    left -= e - s
-  }
+  const total = workMs(start, resetsAtMs, w)
+  if (total <= 0) return dryMs(projected, windowMs)
 
-  return 0
+  return total * (1 - 100 / projected)
 }
 
 // "2026-12-25, 2027-01-01" o con punto y coma: las fechas bien formadas, el resto se ignora.
@@ -371,10 +394,12 @@ export const quotaView = (
   const projected = projectedPercent(percentUsed, ideal, minIdeal)
   const tone = paceOf(percentUsed, projected, warn)
   const leftMs = resetsAtMs - now
-  // Agotada, el tiempo seco es lo que falta para renovar, haya o no proyección.
+  // Agotada, el tiempo seco es lo que falta para renovar (en días hábiles, lo hábil que falta).
   const dry =
     percentUsed >= 100
-      ? leftMs
+      ? workdays && workMs(resetsAtMs - windowMs, resetsAtMs, workdays) > 0
+        ? workMs(now, resetsAtMs, workdays)
+        : leftMs
       : tone === 'excede'
         ? workdays
           ? workDryMs(projected, resetsAtMs, windowMs, workdays)
@@ -395,10 +420,11 @@ export const quotaView = (
 }
 
 // Lo que sigue a la flecha: el % con que llegarías al reinicio o, con déficit, el tiempo sin cuota.
-// Con el piso del denominador es una cota inferior: `≥55%` o `−4d 4h+` ("al menos").
+// Con el piso del denominador es una cota inferior: `≥55%` o `sin cuota ≥4d 4h` ("al menos").
+// Hasta la 3.14 el déficit era `−4d 4h+`: el signo menos no se entendía sin leer la leyenda.
 export const formatOutlook = (projected: number, dry: number | null, isFloor = false): string =>
   dry !== null
-    ? `−${formatShort(dry)}${isFloor ? '+' : ''}`
+    ? `sin cuota ${isFloor ? '≥' : ''}${formatShort(dry)}`
     : `${isFloor ? '≥' : ''}${padPercent(projected).trim()}%`
 
 // "claude-fable-5-1" -> "fable-5-1"; "claude-haiku-4-5-20251001" -> "haiku-4-5".
@@ -575,20 +601,22 @@ export const legend = (c: { minTokens: number; softTokens: number; fullPercent: 
   [
     'cache-guardian: cómo leer la franja',
     '',
-    'Dos zonas fijas. Arriba la cuenta (cuota), abajo esta sesión, pegada al prompt y con los botones.',
+    'Dos zonas fijas. Arriba la cuenta (CUOTA), abajo esta sesión (SESIÓN), pegada al prompt y con los botones.',
     '',
-    'Cuota:  5h ━━━▼────── 28% → 82% · ↻ 3h 22m',
-    '        sem ━━━━━──▼─── 71% → −1d 19h · ↻ 3d 7h',
-    '  ▼ dónde vas (color del ritmo) · ━ dónde deberías ir para llegar justo a 100 % (tiempo transcurrido) · ─ lo que falta.',
+    '── CUOTA ── 5h  ━━━▼─────── 28% → 82% · ↻ 3h 22m ─────',
+    '            sem ━━━━━──▼─── 71% → sin cuota 1d 19h · ↻ 3d 7h ─────',
+    '  ▼ dónde vas (color del ritmo) · ━ (color de acento, como el avance de un sprint) dónde deberías ir para llegar justo a 100 % (tiempo transcurrido) · ─ lo que falta.',
     '  28% usado → 82% proyectado: con cuánto llegarías al reinicio a este ritmo · ↻ cuánto falta para el reinicio.',
-    '  → −1d 19h: a este ritmo se acaba antes del reinicio y quedarías ese tiempo sin cuota.',
-    `  "≥55%" o "−4d 4h+": al inicio de la ventana (antes del ${PROJECTION_MIN_IDEAL} % en la de 5 h y del ${WEEKLY_MIN_IDEAL} %, ~1d 10h, en la semanal)`,
+    '  → sin cuota 1d 19h: a este ritmo se acaba antes del reinicio y quedarías ese tiempo sin cuota.',
+    '  Con weeklyDays en workdays, la semanal cuenta solo tiempo hábil: en el ideal y en el tiempo sin cuota.',
+    `  "≥55%" o "sin cuota ≥4d 4h": al inicio de la ventana (antes del ${PROJECTION_MIN_IDEAL} % en la de 5 h y del ${WEEKLY_MIN_IDEAL} % en la semanal:`,
+    '  ~1d 10h, o un día hábil con workdays)',
     '  la proyección es "al menos": divide como si ya hubiera pasado ese tramo, para no exagerar una ráfaga inicial.',
     `  Verde: llegas con holgura · amarillo: ${c.quotaWarn} % o más, o un déficit menor al ${DRY_NOISE * 100} % de la ventana · rojo: te quedarías sin cuota.`,
-    '  Punto dentro de la barra: vas por debajo del ritmo ideal; más allá de su final, por encima.',
+    '  ▼ dentro del tramo ━: vas por debajo del ritmo ideal; más allá de su final, por encima.',
     '  "~28%": ninguna sesión tuya tuvo respuestas en 15 min, el dato es el de la última. "renovada": la ventana ya se reinició.',
     '',
-    `Sesión:  opus-5-5 · medium  │  118k/400k 30%  │  ● caché vence en 59m  │  ${CHECK} handoff 12:53 +3`,
+    `── SESIÓN ─ opus-5-5 · medium │ 118k/400k 30% │ ● caché vence en 59m │ ${CHECK} handoff 12:53 +3 ─────`,
     '  Modelo y esfuerzo: xhigh y max en amarillo (gastan más cuota por turno).',
     `  Contexto: amarillo desde ${formatTokens(c.softTokens)} (cada turno lo relee), rojo desde el ${c.fullPercent} % del umbral de compactación.`,
     `  Caché (desde ${formatTokens(c.minTokens)}): el círculo se vacía con su vida (● ◕ ◑ ◔) · ● cian, respondiendo.`,

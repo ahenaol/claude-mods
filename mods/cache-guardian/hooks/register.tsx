@@ -39,6 +39,11 @@ import {
   quotaView,
   parseHolidays,
   CHECK,
+  JOIN_COLUMNS,
+  ZONE_PREFIX,
+  ZONE_PREFIX_CELLS,
+  cells,
+  ruleFill,
   PRICE_KEEP,
   PRICE_MIN_SAMPLES,
   RATE_KEEP,
@@ -829,7 +834,7 @@ export const register: Register = (on, options) => {
       hasHandoff: Boolean(h),
       missedTurns: missed,
     }))
-    const placed = await $.ui.open({ id: PANE, title: 'Caché fría', focus: true, closeOnEscape: true, rows: 7 })
+    const placed = await $.ui.open({ id: PANE, title: 'Caché fría', focus: true, closeOnEscape: true, rows: 9 })
     if (!placed.isPlaced) {
       // Sin panel no hay forma de elegir: el mensaje sigue su curso y no se pierde.
       await update($, guardian, () => null)
@@ -852,8 +857,10 @@ export const register: Register = (on, options) => {
     const saved = fresh(await read($, handoff), await $.clock.now())
     const share = await shareOf($, g.tokens)
 
+    // Cuadro de diálogo de DOS (3.15.0): doble línea en el color de la caché fría. El borde suma dos
+    // filas al panel (rows: 9). Lleva margen lateral y no vertical: el borde ya separa.
     return (
-      <Box flexDirection="column">
+      <Box flexDirection="column" borderStyle="double" borderColor="error" paddingX={1}>
         <Text color="inactive">
           ○ {g.coldMs > KEEP_MS ? 'La caché está fría' : `La caché venció hace ${formatSpan(g.coldMs)}`}. Enviar así
           re-cachea {formatTokens(g.tokens)} tokens{shareSuffix(share)}.
@@ -1044,12 +1051,39 @@ export const register: Register = (on, options) => {
     const isCold = big && !busy && status.kind === 'cold'
     const isLast = big && !busy && level === 'last'
 
-    // Separador de zonas y piezas: `│` atenuado. La marca de la barra es `▼`, que no compite con él.
+    // Separador de piezas: `│` atenuado. La marca de la barra es `▼`, que no compite con él.
+    // En la terminal va con un espacio a cada lado: las reglas de las zonas ya separan las filas.
+    const isTerminal = e.surface === 'terminal'
+    const sepText = isTerminal ? ' │ ' : '  │  '
     const sep = (k: string) => (
       <Text key={k} dimColor>
-        {'  │  '}
+        {sepText}
       </Text>
     )
+    const columns = Number(e.props.bodyColumns ?? 80)
+
+    // Título de zona del look retro: "── CUOTA ── ". Con la caché fría se atenúa como el resto.
+    const zone = (which: keyof typeof ZONE_PREFIX) => {
+      const [lead, title, tail] = ZONE_PREFIX[which]
+      return (
+        <Text key={`z-${which}`}>
+          <Text dimColor>{lead}</Text>
+          <Text bold={!isCold} color={isCold ? undefined : 'claude'} dimColor={isCold}>
+            {title}
+          </Text>
+          <Text dimColor>{tail}</Text>
+        </Text>
+      )
+    }
+    const indent = <Text key="z-indent">{' '.repeat(ZONE_PREFIX_CELLS)}</Text>
+    const fill = (k: string, used: number) => {
+      const rule = ruleFill(columns, used)
+      return rule ? (
+        <Text key={k} dimColor>
+          {rule}
+        </Text>
+      ) : null
+    }
 
     // ── Zona 1: cuota ──
     // El % es el de la última respuesta: session.measure solo se dispara si una ventana se mueve un
@@ -1059,28 +1093,34 @@ export const register: Register = (on, options) => {
     // Fuera de la terminal la letra no es de ancho fijo: "5h" y "sem" ocupan distinto y las barras no
     // arrancaban en el mismo punto. Ahí las etiquetas van en una columna aparte y las barras siempre
     // apiladas, para compararlas de un vistazo.
-    const isTerminal = e.surface === 'terminal'
-    const isJoined = isWide && isTerminal
+    const isJoined = isTerminal && columns >= JOIN_COLUMNS
     const quotaParts = windows.map(w => {
       const spec = WINDOWS[w.kind]!
       const label = isJoined || !isTerminal ? spec.label.trim() : spec.label
       const workdays = w.kind === 'seven_day' && cfg.weeklyDays === 'workdays' ? { holidays: cfg.holidays } : null
       const v = quotaView(w.percentUsed, Date.parse(w.resetsAt!), spec.ms, now, measuredAt, cfg.quotaWarn, workdays)
       if (v.kind === 'renewed') {
-        return { key: w.kind, label, body: <Text key={`${w.kind}b`} dimColor>renovada</Text> }
+        return { key: w.kind, label, plain: 'renovada', body: <Text key={`${w.kind}b`} dimColor>renovada</Text> }
       }
       const tone = PACE_COLOR[v.tone]
       const outlook = formatOutlook(v.projected, v.dryMs, v.isFloor)
+      const runs = barRuns(v.real, v.ideal, isJoined ? 10 : 12)
+      const pct = `${padPercent(v.real).trim()}%`
+      const left = ` · ↻ ${formatShort(v.leftMs)}`
 
       return {
         key: w.kind,
         label,
+        plain: `${runs.map(r => r.text).join('')} ${v.isStale ? '~' : ''}${pct} → ${outlook}${left}`,
         body: (
         <Text key={`${w.kind}b`}>
-          {barRuns(v.real, v.ideal, isJoined ? 10 : 12).map((run, i) =>
-            // La barra es el tiempo (neutra) y la marca `▼` el consumo, en el color del ritmo.
+          {runs.map((run, i) =>
+            // La barra es el tiempo, en el color de acento (el mismo del avance de un sprint), y la
+            // marca `▼` el consumo, en el color del ritmo. Fuera de la terminal el tiempo va neutro.
             run.kind === 'fill' ? (
-              <Text key={String(i)}>{run.text}</Text>
+              <Text key={String(i)} color={isTerminal ? 'claude' : undefined}>
+                {run.text}
+              </Text>
             ) : run.kind === 'mark' ? (
               <Text key={String(i)} color={tone} bold>
                 {run.text}
@@ -1093,21 +1133,23 @@ export const register: Register = (on, options) => {
           )}
           <Text> </Text>
           {v.isStale ? <Text dimColor>~</Text> : null}
-          <Text>{padPercent(v.real).trim()}%</Text>
+          <Text>{pct}</Text>
           <Text dimColor> → </Text>
           <Text color={tone}>{outlook}</Text>
-          <Text dimColor> · ↻ {formatShort(v.leftMs)}</Text>
+          <Text dimColor>{left}</Text>
         </Text>
         ),
       }
     })
     // En la terminal, etiqueta y barra en el mismo texto (ancho fijo: "5h " ya alinea con "sem").
-    const quotaPieces = quotaParts.map(q => (
+    const quotaPiece = (q: (typeof quotaParts)[number]) => (
       <Text key={q.key}>
         <Text dimColor>{q.label} </Text>
         {q.body}
       </Text>
-    ))
+    )
+    const quotaCells = (q: (typeof quotaParts)[number]) => cells(`${q.label} ${q.plain}`)
+    const QUOTA_JOIN = ' ─ '
     const quotaRows =
       quotaParts.length === 0
         ? []
@@ -1125,13 +1167,49 @@ export const register: Register = (on, options) => {
               </Box>,
             ]
           : isJoined
-            ? [<Box key="quota">{quotaPieces.flatMap((p, i) => (i > 0 ? [sep(`qs${i}`), p] : [p]))}</Box>]
-            : quotaPieces.map((p, i) => <Box key={`quota${i}`}>{p}</Box>)
+            ? [
+                <Box key="quota">
+                  <Text wrap="truncate-end">
+                    {zone('quota')}
+                    {quotaParts.flatMap((q, i) =>
+                      i > 0
+                        ? [
+                            <Text key={`qs${i}`} dimColor>
+                              {QUOTA_JOIN}
+                            </Text>,
+                            quotaPiece(q),
+                          ]
+                        : [quotaPiece(q)],
+                    )}
+                    {fill(
+                      'qf',
+                      ZONE_PREFIX_CELLS +
+                        quotaParts.reduce((a, q) => a + quotaCells(q), 0) +
+                        cells(QUOTA_JOIN) * (quotaParts.length - 1),
+                    )}
+                  </Text>
+                </Box>,
+              ]
+            : quotaParts.map((q, i) => (
+                <Box key={`quota${i}`}>
+                  <Text wrap="truncate-end">
+                    {i === 0 ? zone('quota') : indent}
+                    {quotaPiece(q)}
+                    {fill(`qf${i}`, ZONE_PREFIX_CELLS + quotaCells(q))}
+                  </Text>
+                </Box>
+              ))
 
     // ── Zona 2: sesión ──
-    const info = []
+    // Cada pieza lleva su texto plano para medir la regla que completa la fila en la terminal.
+    const info: any[] = []
+    const plain: string[] = []
+    const add = (el: any, text: string) => {
+      info.push(el)
+      plain.push(text)
+    }
     if (model || effort) {
-      info.push(
+      add(
         <Text key="model" dimColor={isCold || !isHighEffort(effort)}>
           <Text dimColor>{model ? formatModel(model) : ''}</Text>
           {model && effort ? <Text dimColor> · </Text> : null}
@@ -1141,16 +1219,20 @@ export const register: Register = (on, options) => {
             </Text>
           ) : null}
         </Text>,
+        `${model ? formatModel(model) : ''}${model && effort ? ' · ' : ''}${effort}`,
       )
     }
     if (tk > 0) {
       // Con la caché fría todo lo demás se atenúa: el único color de la línea es el de la alerta.
       const ctxColor = isCold ? undefined : hint?.kind === 'full' ? 'error' : hint?.kind === 'heavy' ? 'warning' : undefined
-      info.push(
+      const amount = win > 0 ? `${formatTokens(tk)}/${formatTokens(win)}` : formatTokens(tk)
+      const ctxPct = win > 0 ? ` ${Math.round((tk / win) * 100)}%` : ''
+      add(
         <Text key="ctx">
-          <Text color={ctxColor} dimColor={isCold}>{win > 0 ? `${formatTokens(tk)}/${formatTokens(win)}` : formatTokens(tk)}</Text>
-          {win > 0 ? <Text color={ctxColor} dimColor={!ctxColor}> {Math.round((tk / win) * 100)}%</Text> : null}
+          <Text color={ctxColor} dimColor={isCold}>{amount}</Text>
+          {ctxPct ? <Text color={ctxColor} dimColor={!ctxColor}>{ctxPct}</Text> : null}
         </Text>,
+        amount + ctxPct,
       )
     }
     if (big) {
@@ -1163,45 +1245,52 @@ export const register: Register = (on, options) => {
             ? { dot: '○', color: 'error', text: status.coldMs > KEEP_MS ? 'caché fría' : `caché fría hace ${formatShort(status.coldMs)}` }
             : null
       if (isLast && status.kind === 'warm') {
-        info.push(
+        const pill = ` VENCE EN ${formatSeconds(status.leftMs)} `
+        add(
           <Text key="cache" backgroundColor="yellow" color="black" bold>
-            {` VENCE EN ${formatSeconds(status.leftMs)} `}
+            {pill}
           </Text>,
+          pill,
         )
       } else if (cache) {
         // Escribir el handoff consulta la conversación y eso renueva la caché: sin decirlo, el plazo
         // parece saltar hacia atrás con la sesión quieta.
         const isRenewed = !busy && status.kind === 'warm' && saved !== null && end === saved.at
-        info.push(
+        const renewed = isRenewed ? (isWide ? ' · renovada por el handoff' : ' · por handoff') : ''
+        add(
           <Text key="cache">
             <Text color={cache.color} bold={isCold}>
               {cache.dot} {cache.text}
             </Text>
-            {isRenewed ? <Text dimColor>{isWide ? ' · renovada por el handoff' : ' · por handoff'}</Text> : null}
+            {renewed ? <Text dimColor>{renewed}</Text> : null}
           </Text>,
+          `${cache.dot} ${cache.text}${renewed}`,
         )
       }
     }
     if (writing) {
-      info.push(
+      add(
         <Text key="ho" dimColor>
           ◌ escribiendo handoff…
         </Text>,
+        '◌ escribiendo handoff…',
       )
     } else if (saved && big) {
-      info.push(
+      add(
         <Text key="ho">
           <Text color={isCold ? undefined : 'success'} dimColor={isCold}>{CHECK}</Text>
           <Text dimColor> handoff {savedAt}</Text>
           {behind > 0 ? <Text color={isCold ? undefined : 'warning'} dimColor={isCold}> +{behind}</Text> : null}
         </Text>,
+        `${CHECK} handoff ${savedAt}${behind > 0 ? ` +${behind}` : ''}`,
       )
     }
     if (hint && hint.kind !== 'heavy') {
-      info.push(
+      add(
         <Text key="hint" color={isCold ? undefined : 'warning'} dimColor={isCold}>
           {hint.text}
         </Text>,
+        hint.text,
       )
     }
 
@@ -1253,10 +1342,12 @@ export const register: Register = (on, options) => {
     // Conversación vacía con handoff pendiente: ocupa la zona de sesión, que aún no tiene datos.
     const offer = tk === 0 && pend && !attaching
     if (offer) {
-      info.push(
+      const offerText = `◆ handoff de esta carpeta, de hace ${formatShort(now - pend.at)}`
+      add(
         <Text key="offer" color="suggestion">
-          ◆ handoff de esta carpeta, de hace {formatShort(now - pend.at)}
+          {offerText}
         </Text>,
+        offerText,
       )
       buttons.push(
         <Button key="resume" label="Continuar desde ahí" hotkey="r" onPress={() => update($, isAttaching, () => true)} />,
@@ -1264,10 +1355,11 @@ export const register: Register = (on, options) => {
       )
     }
     if (attaching) {
-      info.push(
+      add(
         <Text key="attach" color="success">
           {CHECK} el handoff irá con tu próximo mensaje
         </Text>,
+        `${CHECK} el handoff irá con tu próximo mensaje`,
       )
     }
 
@@ -1312,6 +1404,10 @@ export const register: Register = (on, options) => {
       )
     }
 
+    // En la terminal la sesión abre con su título y, sin botones, la regla llega hasta el borde. Con
+    // botones la fila termina en ellos: su ancho lo pone la terminal y no se puede medir aquí.
+    const sessionCells = ZONE_PREFIX_CELLS + plain.reduce((a, t) => a + cells(t), 0) + cells(sepText) * Math.max(0, plain.length - 1)
+
     return (
       <Box flexDirection="column" marginTop={1}>
         {quotaRows}
@@ -1319,7 +1415,11 @@ export const register: Register = (on, options) => {
         {info.length > 0 || buttons.length > 0 ? (
           <Box key="session" justifyContent="space-between" columnGap={2}>
             <Box flexShrink={1}>
-              <Text wrap="truncate-end">{pieces}</Text>
+              <Text wrap="truncate-end">
+                {zone('session')}
+                {pieces}
+                {buttons.length === 0 ? fill('sf', sessionCells) : null}
+              </Text>
             </Box>
             {buttons.length > 0 ? (
               <Box flexShrink={0} columnGap={1}>

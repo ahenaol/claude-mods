@@ -78,7 +78,7 @@ test('al inicio de la semana la proyección es una cota inferior, no un silencio
   // Consumo alto: 50 % a las 30 h de la semana. En 3.9.0 quedaba verde y sin flecha; ahora ≥250 %, rojo.
   const alto = quotaView(50, now + WEEK - 30 * H, WEEK, now, now, 90)
   expect(alto.kind === 'live' && alto.tone).toBe('excede')
-  expect(alto.kind === 'live' && formatOutlook(alto.projected, alto.dryMs, alto.isFloor)).toBe('−4d 4h+')
+  expect(alto.kind === 'live' && formatOutlook(alto.projected, alto.dryMs, alto.isFloor)).toBe('sin cuota ≥4d 4h')
   // Pasado el 20 %, la regla de tres es la de siempre: 11 % a 34 h da 54 %, sin piso.
   const firme = quotaView(11, now + WEEK - 34 * H, WEEK, now, now, 90)
   expect(firme.kind === 'live' && Math.round(firme.projected)).toBe(54)
@@ -100,9 +100,9 @@ test('con déficit, la flecha dice cuánto tiempo quedarías sin cuota', () => {
   expect(dryMs(100, WEEK)).toBe(0)
   expect(dryMs(40, WEEK)).toBe(0)
   expect(formatOutlook(79.2, null)).toBe('79%')
-  expect(formatOutlook(135, dryMs(135, WEEK))).toBe('−1d 19h')
+  expect(formatOutlook(135, dryMs(135, WEEK))).toBe('sin cuota 1d 19h')
   // Sin tope: 450 % ya no es ">200", es tiempo.
-  expect(formatOutlook(450, dryMs(450, 5 * H))).toBe('−3h 53m')
+  expect(formatOutlook(450, dryMs(450, 5 * H))).toBe('sin cuota 3h 53m')
 })
 
 test('el déficit de ruido sigue en % y amarillo; agotada, el déficit es lo que falta', () => {
@@ -354,4 +354,21 @@ test('el tiempo seco en días hábiles cuenta desde que llegarías a 100 %', () 
   // Proyección 200 %: llegas a 100 % con la mitad de lo hábil (60 de 120 h), el lunes 21 a las 22:00.
   expect(workDryMs(200, reset, W, sinFestivos)).toBe(reset - at(21, 22))
   expect(workDryMs(90, reset, W, sinFestivos)).toBe(0)
+})
+
+test('el tiempo seco en días hábiles no cuenta el fin de semana', () => {
+  // Ventana que renueva el lunes 21 a las 9:00: hábil total = lun 15 h + mar a vie 96 h + lun 9 h = 120 h.
+  const reset = at(21, 9)
+  // Proyección 110 %: llegas a 100 % con 109,1 h hábiles, el viernes en la noche. Sin cuota quedan
+  // las 10,9 h hábiles restantes (viernes tarde y lunes temprano), no los 2 días y pico corridos.
+  const dry = workDryMs(110, reset, W, sinFestivos)
+  expect(Math.abs(dry - 120 * HOUR * (1 - 100 / 110)) < 1000).toBe(true)
+  expect(dry < 12 * HOUR).toBe(true)
+})
+
+test('agotada en días hábiles, el tiempo sin cuota es lo hábil que falta', () => {
+  const reset = at(21, 9)
+  // Sábado 19 a mediodía, agotada: falta solo el lunes de 0:00 a 9:00.
+  const v = quotaView(100, reset, W, at(19, 12), at(19, 12), 90, sinFestivos)
+  expect(v.kind === 'live' && v.dryMs).toBe(9 * HOUR)
 })
