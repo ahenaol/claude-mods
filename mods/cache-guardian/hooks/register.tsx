@@ -1039,7 +1039,7 @@ export const register: Register = (on, options) => {
     const isCold = big && !busy && status.kind === 'cold'
     const isLast = big && !busy && level === 'last'
 
-    // Separador de zonas y piezas: `│` atenuado. La marca de la barra es un punto para no competir con él.
+    // Separador de zonas y piezas: `│` atenuado. La marca de la barra es `∆`, que no compite con él.
     const sep = (k: string) => (
       <Text key={k} dimColor>
         {'  │  '}
@@ -1072,7 +1072,7 @@ export const register: Register = (on, options) => {
         body: (
         <Text key={`${w.kind}b`}>
           {barRuns(v.real, v.ideal, isJoined ? 10 : 12).map((run, i) =>
-            // La barra es el tiempo (neutra) y el punto el consumo, en el color del ritmo.
+            // La barra es el tiempo (neutra) y la marca `∆` el consumo, en el color del ritmo.
             run.kind === 'fill' ? (
               <Text key={String(i)}>{run.text}</Text>
             ) : run.kind === 'mark' ? (

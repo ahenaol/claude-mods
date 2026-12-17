@@ -2,6 +2,12 @@
 
 Todos los cambios relevantes de `cache-guardian`. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [3.13.1] - 16/12/2026
+
+### Cambiado
+
+- La marca de tu consumo en la barra de cuota pasa de `●` a `∆`: `5h ━━━∆─────── 28%`. Muchas fuentes de ancho fijo (IBM Plex Mono, por ejemplo) no traen el círculo ni los triángulos geométricos (`▶ ▼`); la terminal los toma de otra fuente y quedan corridos sobre la línea. `∆` está en las fuentes de programación comunes, así que alinea con `━` y `─`. El círculo de la caché (`● ◕ ◑ ◔`) no cambia.
+
 ## [3.13.0] - 02/12/2026
 
 ### Cambiado
