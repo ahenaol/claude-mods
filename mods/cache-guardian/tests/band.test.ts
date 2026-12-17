@@ -103,11 +103,11 @@ test('en escritorio las barras de cuota arrancan en el mismo punto', async ($, o
   await ui.unmount()
 })
 
-// Look retro (3.15.0): cada zona abre con su título sobre una regla que llega justo al borde.
-const ancho = (t: string) => [...t].filter(c => c !== '\uFE0E').length
+// Look retro (3.15.0): cada zona abre con su título entre trazos. Desde la 3.15.1 la fila termina en
+// los datos, sin regla hasta el borde.
 
 for (const columns of [140, 90]) {
-  test(`las zonas abren con su título y la regla llega al borde (${columns} columnas)`, async ($, on) => {
+  test(`las zonas abren con su título y terminan en los datos (${columns} columnas)`, async ($, on) => {
     const now = NOW
     const { f } = fakeSession(on)
     await start($)
@@ -132,10 +132,9 @@ for (const columns of [140, 90]) {
     const sesion = texts.find(t => t.startsWith('── SESIÓN ─ '))
     expect(cuota).toBeDefined()
     expect(sesion).toBeDefined()
-    expect(ancho(cuota!)).toBe(columns)
-    expect(ancho(sesion!)).toBe(columns)
     expect(sesion!).toMatch(/60k\/1M 6% │ ● caché vence en/)
-    expect(cuota!.endsWith('──')).toBe(true)
+    expect(cuota!).not.toMatch(/──$/)
+    expect(sesion!).toMatch(/caché vence en 1h 00m$/)
     if (columns >= 120) {
       // Ancho: las dos ventanas en la fila del título.
       expect(cuota!).toMatch(/5h .*sin cuota 1h 40m.* ─ sem /)
@@ -143,7 +142,7 @@ for (const columns of [140, 90]) {
       // Angosto: la semanal en su propia fila, alineada con la de 5 h.
       const sem = texts.find(t => t.startsWith(' '.repeat(12) + 'sem '))
       expect(sem).toBeDefined()
-      expect(ancho(sem!)).toBe(columns)
+      expect(sem!).toMatch(/↻ 3d 12h$/)
     }
     await ui.unmount()
   })

@@ -1,13 +1,13 @@
 # cache-guardian
 
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-3.15.0-6a4fd8.svg)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-3.15.1-6a4fd8.svg)](CHANGELOG.md)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-%E2%89%A5%202.1.289-d97757.svg)](https://claude.com/claude-code)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](../../LICENSE)
 
 **Cuida tu cuota y tu caché de prompts en Claude Code.** El mod agrega encima del prompt una franja con tres cosas: tu consumo de cuota frente al ritmo ideal, el estado de la caché y una alerta que escala a medida que se acerca su vencimiento. También deja escrito un resumen de la conversación antes de que la caché venza, para que retomar no cueste re-leer todo el contexto.
 
 ```text
-── CUOTA ── 5h ━━━▼─────── 28% → 82% · ↻ 3h 22m ─ sem ▼━━──────── 4% → 22% · ↻ 5d 17h ──────────────
+── CUOTA ── 5h ━━━▼─────── 28% → 82% · ↻ 3h 22m ─ sem ▼━━──────── 4% → 22% · ↻ 5d 17h
 ── SESIÓN ─ opus-5-5 · medium │ 118k/400k 30% │ ◕ caché vence en 42m │ ✔︎ handoff 12:53 +6   Actualizar handoff
 ```
 
@@ -68,7 +68,7 @@ Para actualizar: `claude plugin marketplace update ahenaol-mods`, luego `claude 
 
 La franja tiene dos zonas fijas. Arriba va la cuota, que es de la cuenta y cambia despacio. Abajo va la sesión, con lo que decides antes de escribir.
 
-En la terminal cada zona abre con su título sobre una regla que llega hasta el borde (`── CUOTA ──`, `── SESIÓN ─`), como los encabezados de las pantallas de configuración de los ochenta y noventa. Desde 120 columnas las dos ventanas de cuota van en la fila del título; por debajo, la semanal baja a su propia fila, alineada con la de 5 h. Fuera de la terminal la letra no es de ancho fijo y la regla no cuadraría: ahí van solo las etiquetas.
+En la terminal cada zona abre con su título entre trazos (`── CUOTA ──`, `── SESIÓN ─`), y la fila termina en los datos, como los encabezados de las pantallas de configuración de los ochenta y noventa. Desde 120 columnas las dos ventanas de cuota van en la fila del título; por debajo, la semanal baja a su propia fila, alineada con la de 5 h. Fuera de la terminal la letra no es de ancho fijo y los trazos no alinearían: ahí van solo las etiquetas.
 
 ### Cuota
 

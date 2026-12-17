@@ -2,6 +2,12 @@
 
 Todos los cambios relevantes de `cache-guardian`. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [3.15.1] - 17/12/2026
+
+### Cambiado
+
+- Las filas de la franja terminan en los datos: se quita la regla `────` que las completaba hasta el borde derecho. Sobraba a la derecha de los datos y podía quedar pegada a la línea de la caja de texto. El título de cada zona (`── CUOTA ──`, `── SESIÓN ─`) se queda.
+
 ## [3.15.0] - 17/12/2026
 
 ### Cambiado
@@ -170,6 +176,7 @@ Todos los cambios relevantes de `cache-guardian`. El formato sigue [Keep a Chang
 
 - Primera versión pública del diseño actual: franja de dos zonas (cuota y sesión), cuota de 5 h y semanal con proyección al renovar, reloj de caché, handoff preventivo y guardián del regreso.
 
+[3.15.1]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.15.1
 [3.15.0]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.15.0
 [3.14.0]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.14.0
 [3.13.2]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.13.2

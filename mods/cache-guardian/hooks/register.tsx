@@ -42,8 +42,6 @@ import {
   JOIN_COLUMNS,
   ZONE_PREFIX,
   ZONE_PREFIX_CELLS,
-  cells,
-  ruleFill,
   PRICE_KEEP,
   PRICE_MIN_SAMPLES,
   RATE_KEEP,
@@ -1076,14 +1074,6 @@ export const register: Register = (on, options) => {
       )
     }
     const indent = <Text key="z-indent">{' '.repeat(ZONE_PREFIX_CELLS)}</Text>
-    const fill = (k: string, used: number) => {
-      const rule = ruleFill(columns, used)
-      return rule ? (
-        <Text key={k} dimColor>
-          {rule}
-        </Text>
-      ) : null
-    }
 
     // ── Zona 1: cuota ──
     // El % es el de la última respuesta: session.measure solo se dispara si una ventana se mueve un
@@ -1100,7 +1090,7 @@ export const register: Register = (on, options) => {
       const workdays = w.kind === 'seven_day' && cfg.weeklyDays === 'workdays' ? { holidays: cfg.holidays } : null
       const v = quotaView(w.percentUsed, Date.parse(w.resetsAt!), spec.ms, now, measuredAt, cfg.quotaWarn, workdays)
       if (v.kind === 'renewed') {
-        return { key: w.kind, label, plain: 'renovada', body: <Text key={`${w.kind}b`} dimColor>renovada</Text> }
+        return { key: w.kind, label, body: <Text key={`${w.kind}b`} dimColor>renovada</Text> }
       }
       const tone = PACE_COLOR[v.tone]
       const outlook = formatOutlook(v.projected, v.dryMs, v.isFloor)
@@ -1111,7 +1101,6 @@ export const register: Register = (on, options) => {
       return {
         key: w.kind,
         label,
-        plain: `${runs.map(r => r.text).join('')} ${v.isStale ? '~' : ''}${pct} → ${outlook}${left}`,
         body: (
         <Text key={`${w.kind}b`}>
           {runs.map((run, i) =>
@@ -1148,7 +1137,6 @@ export const register: Register = (on, options) => {
         {q.body}
       </Text>
     )
-    const quotaCells = (q: (typeof quotaParts)[number]) => cells(`${q.label} ${q.plain}`)
     const QUOTA_JOIN = ' ─ '
     const quotaRows =
       quotaParts.length === 0
@@ -1181,12 +1169,6 @@ export const register: Register = (on, options) => {
                           ]
                         : [quotaPiece(q)],
                     )}
-                    {fill(
-                      'qf',
-                      ZONE_PREFIX_CELLS +
-                        quotaParts.reduce((a, q) => a + quotaCells(q), 0) +
-                        cells(QUOTA_JOIN) * (quotaParts.length - 1),
-                    )}
                   </Text>
                 </Box>,
               ]
@@ -1195,19 +1177,13 @@ export const register: Register = (on, options) => {
                   <Text wrap="truncate-end">
                     {i === 0 ? zone('quota') : indent}
                     {quotaPiece(q)}
-                    {fill(`qf${i}`, ZONE_PREFIX_CELLS + quotaCells(q))}
                   </Text>
                 </Box>
               ))
 
     // ── Zona 2: sesión ──
-    // Cada pieza lleva su texto plano para medir la regla que completa la fila en la terminal.
     const info: any[] = []
-    const plain: string[] = []
-    const add = (el: any, text: string) => {
-      info.push(el)
-      plain.push(text)
-    }
+    const add = (el: any) => info.push(el)
     if (model || effort) {
       add(
         <Text key="model" dimColor={isCold || !isHighEffort(effort)}>
@@ -1219,7 +1195,6 @@ export const register: Register = (on, options) => {
             </Text>
           ) : null}
         </Text>,
-        `${model ? formatModel(model) : ''}${model && effort ? ' · ' : ''}${effort}`,
       )
     }
     if (tk > 0) {
@@ -1232,7 +1207,6 @@ export const register: Register = (on, options) => {
           <Text color={ctxColor} dimColor={isCold}>{amount}</Text>
           {ctxPct ? <Text color={ctxColor} dimColor={!ctxColor}>{ctxPct}</Text> : null}
         </Text>,
-        amount + ctxPct,
       )
     }
     if (big) {
@@ -1250,7 +1224,6 @@ export const register: Register = (on, options) => {
           <Text key="cache" backgroundColor="yellow" color="black" bold>
             {pill}
           </Text>,
-          pill,
         )
       } else if (cache) {
         // Escribir el handoff consulta la conversación y eso renueva la caché: sin decirlo, el plazo
@@ -1264,7 +1237,6 @@ export const register: Register = (on, options) => {
             </Text>
             {renewed ? <Text dimColor>{renewed}</Text> : null}
           </Text>,
-          `${cache.dot} ${cache.text}${renewed}`,
         )
       }
     }
@@ -1273,7 +1245,6 @@ export const register: Register = (on, options) => {
         <Text key="ho" dimColor>
           ◌ escribiendo handoff…
         </Text>,
-        '◌ escribiendo handoff…',
       )
     } else if (saved && big) {
       add(
@@ -1282,7 +1253,6 @@ export const register: Register = (on, options) => {
           <Text dimColor> handoff {savedAt}</Text>
           {behind > 0 ? <Text color={isCold ? undefined : 'warning'} dimColor={isCold}> +{behind}</Text> : null}
         </Text>,
-        `${CHECK} handoff ${savedAt}${behind > 0 ? ` +${behind}` : ''}`,
       )
     }
     if (hint && hint.kind !== 'heavy') {
@@ -1290,7 +1260,6 @@ export const register: Register = (on, options) => {
         <Text key="hint" color={isCold ? undefined : 'warning'} dimColor={isCold}>
           {hint.text}
         </Text>,
-        hint.text,
       )
     }
 
@@ -1347,7 +1316,6 @@ export const register: Register = (on, options) => {
         <Text key="offer" color="suggestion">
           {offerText}
         </Text>,
-        offerText,
       )
       buttons.push(
         <Button key="resume" label="Continuar desde ahí" hotkey="r" onPress={() => update($, isAttaching, () => true)} />,
@@ -1359,7 +1327,6 @@ export const register: Register = (on, options) => {
         <Text key="attach" color="success">
           {CHECK} el handoff irá con tu próximo mensaje
         </Text>,
-        `${CHECK} el handoff irá con tu próximo mensaje`,
       )
     }
 
@@ -1404,10 +1371,6 @@ export const register: Register = (on, options) => {
       )
     }
 
-    // En la terminal la sesión abre con su título y, sin botones, la regla llega hasta el borde. Con
-    // botones la fila termina en ellos: su ancho lo pone la terminal y no se puede medir aquí.
-    const sessionCells = ZONE_PREFIX_CELLS + plain.reduce((a, t) => a + cells(t), 0) + cells(sepText) * Math.max(0, plain.length - 1)
-
     return (
       <Box flexDirection="column" marginTop={1}>
         {quotaRows}
@@ -1418,7 +1381,6 @@ export const register: Register = (on, options) => {
               <Text wrap="truncate-end">
                 {zone('session')}
                 {pieces}
-                {buttons.length === 0 ? fill('sf', sessionCells) : null}
               </Text>
             </Box>
             {buttons.length > 0 ? (

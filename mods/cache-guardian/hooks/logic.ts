@@ -12,9 +12,10 @@ export const WINDOWS: Record<string, { label: string; ms: number }> = {
 export const CHECK = '\u2714\uFE0E'
 
 // ── Look retro (3.15.0) ──
-// Cada zona de la franja abre con su título sobre una regla, como los encabezados de las pantallas de
-// configuración de los ochenta y noventa: "── CUOTA ── …contenido… ────". Los dos prefijos miden lo
-// mismo para que el contenido de las dos zonas arranque en la misma columna.
+// Cada zona de la franja abre con su título entre trazos, como los encabezados de las pantallas de
+// configuración de los ochenta y noventa: "── CUOTA ── …contenido". Los dos prefijos miden lo mismo
+// para que el contenido de las dos zonas arranque en la misma columna. Sin regla hasta el borde
+// (3.15.1): a la derecha de los datos sobraba y podía chocar con la línea de la caja de texto.
 export const ZONE_PREFIX = { quota: ['── ', 'CUOTA', ' ── '], session: ['── ', 'SESIÓN', ' ─ '] } as const
 export const ZONE_PREFIX_CELLS = 12
 
@@ -22,16 +23,6 @@ export const ZONE_PREFIX_CELLS = 12
 // la fila mide unas 118 celdas: por debajo de 120 se apilan para no cortar el final.
 export const JOIN_COLUMNS = 120
 
-// Celdas que ocupa un texto en la terminal: un carácter por celda, sin contar los selectores de
-// variación (el U+FE0E de CHECK). Todos los símbolos de la franja son de una celda.
-export const cells = (text: string): number => [...text].filter(c => c !== '\uFE0E' && c !== '\uFE0F').length
-
-// La regla que completa una fila hasta el borde: un espacio y `─`. Vacía si no caben al menos dos,
-// para que la fila nunca pase a la línea siguiente.
-export const ruleFill = (columns: number, used: number): string => {
-  const n = columns - used - 1
-  return n >= 2 ? ` ${'─'.repeat(n)}` : ''
-}
 
 export type Ttl = '1h' | '5m'
 
@@ -603,8 +594,8 @@ export const legend = (c: { minTokens: number; softTokens: number; fullPercent: 
     '',
     'Dos zonas fijas. Arriba la cuenta (CUOTA), abajo esta sesión (SESIÓN), pegada al prompt y con los botones.',
     '',
-    '── CUOTA ── 5h  ━━━▼─────── 28% → 82% · ↻ 3h 22m ─────',
-    '            sem ━━━━━──▼─── 71% → sin cuota 1d 19h · ↻ 3d 7h ─────',
+    '── CUOTA ── 5h  ━━━▼─────── 28% → 82% · ↻ 3h 22m',
+    '            sem ━━━━━──▼─── 71% → sin cuota 1d 19h · ↻ 3d 7h',
     '  ▼ dónde vas (color del ritmo) · ━ (color de acento, como el avance de un sprint) dónde deberías ir para llegar justo a 100 % (tiempo transcurrido) · ─ lo que falta.',
     '  28% usado → 82% proyectado: con cuánto llegarías al reinicio a este ritmo · ↻ cuánto falta para el reinicio.',
     '  → sin cuota 1d 19h: a este ritmo se acaba antes del reinicio y quedarías ese tiempo sin cuota.',
@@ -616,7 +607,7 @@ export const legend = (c: { minTokens: number; softTokens: number; fullPercent: 
     '  ▼ dentro del tramo ━: vas por debajo del ritmo ideal; más allá de su final, por encima.',
     '  "~28%": ninguna sesión tuya tuvo respuestas en 15 min, el dato es el de la última. "renovada": la ventana ya se reinició.',
     '',
-    `── SESIÓN ─ opus-5-5 · medium │ 118k/400k 30% │ ● caché vence en 59m │ ${CHECK} handoff 12:53 +3 ─────`,
+    `── SESIÓN ─ opus-5-5 · medium │ 118k/400k 30% │ ● caché vence en 59m │ ${CHECK} handoff 12:53 +3`,
     '  Modelo y esfuerzo: xhigh y max en amarillo (gastan más cuota por turno).',
     `  Contexto: amarillo desde ${formatTokens(c.softTokens)} (cada turno lo relee), rojo desde el ${c.fullPercent} % del umbral de compactación.`,
     `  Caché (desde ${formatTokens(c.minTokens)}): el círculo se vacía con su vida (● ◕ ◑ ◔) · ● cian, respondiendo.`,
