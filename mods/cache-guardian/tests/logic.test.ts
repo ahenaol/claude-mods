@@ -1,6 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 
 import {
+  workMs,
+  workIdealPercent,
+  workDryMs,
+  parseHolidays,
   cacheGlyph,
   compactLimitOf,
   contextLimit,
@@ -310,4 +314,44 @@ test('contextLimit prefiere el umbral de compactación', () => {
   const hint = { soft: 100_000, fullPercent: 85, taskDone: false, turnsSinceHandoff: 0, longTurns: 30 }
   expect(contextHint({ ...hint, tokens: 345_000, window: contextLimit(1_000_000, 400_000) })?.kind).toBe('full')
   expect(contextHint({ ...hint, tokens: 345_000, window: 1_000_000 })?.kind).toBe('heavy')
+})
+
+// ── Semanal en días hábiles ──
+// Fechas en hora local, como las corta el mod. Semana de prueba: del jueves 17/12/2026 a las 10:00
+// al jueves 24/12/2026 a las 10:00, con el viernes 18 como festivo.
+const at = (d: number, h = 0) => new Date(2026, 11, d, h).getTime()
+const W = 7 * 24 * 3_600_000
+const sinFestivos = { holidays: new Set<string>() }
+const conFestivo = { holidays: parseHolidays('2026-12-18, 2027-01-01; basura') }
+
+test('parseHolidays toma solo fechas AAAA-MM-DD', () => {
+  expect([...conFestivo.holidays]).toEqual(['2026-12-18', '2027-01-01'])
+})
+
+test('el fin de semana no cuenta como tiempo hábil', () => {
+  // Del viernes 18 a las 00:00 al lunes 21 a las 00:00: solo el viernes.
+  expect(workMs(at(18), at(21), sinFestivos)).toBe(24 * 3_600_000)
+  expect(workMs(at(18), at(21), conFestivo)).toBe(0)
+})
+
+test('el ideal semanal en días hábiles no sube el fin de semana', () => {
+  const reset = at(24, 10)
+  const sabado = workIdealPercent(reset, W, at(19, 12), sinFestivos)
+  const domingo = workIdealPercent(reset, W, at(20, 23), sinFestivos)
+  expect(sabado).toBe(domingo)
+  // Hábil total: jue 14 h + vie 24 + lun 24 + mar 24 + mié 24 + jue 10 = 120 h; al sábado van 38 h.
+  expect(Math.abs(sabado - (38 / 120) * 100) < 1e-9).toBe(true)
+})
+
+test('un festivo tampoco suma al ideal', () => {
+  const reset = at(24, 10)
+  // Sin el viernes: 96 h hábiles; al lunes 21 a mediodía van 14 + 12 = 26 h.
+  expect(Math.abs(workIdealPercent(reset, W, at(21, 12), conFestivo) - (26 / 96) * 100) < 1e-9).toBe(true)
+})
+
+test('el tiempo seco en días hábiles cuenta desde que llegarías a 100 %', () => {
+  const reset = at(24, 10)
+  // Proyección 200 %: llegas a 100 % con la mitad de lo hábil (60 de 120 h), el lunes 21 a las 22:00.
+  expect(workDryMs(200, reset, W, sinFestivos)).toBe(reset - at(21, 22))
+  expect(workDryMs(90, reset, W, sinFestivos)).toBe(0)
 })

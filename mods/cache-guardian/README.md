@@ -1,6 +1,6 @@
 # cache-guardian
 
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-3.13.2-6a4fd8.svg)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-3.14.0-6a4fd8.svg)](CHANGELOG.md)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-%E2%89%A5%202.1.289-d97757.svg)](https://claude.com/claude-code)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](../../LICENSE)
 
@@ -192,6 +192,8 @@ Las opciones se cambian desde `/config` o en `~/.claude/settings.json`, bajo `pl
 | `showModel` | `true` | Mostrar el modelo y el esfuerzo |
 | `quotaWarn` | 90 | % proyectado desde el que la barra de cuota pasa a amarillo |
 | `fullPercent` | 85 | % del umbral de compactación automática (o de la ventana del modelo, si no hay umbral) desde el que se sugiere compactar o retomar limpio |
+| `weeklyDays` | `all` | Cómo se mide el ritmo de la semanal. `all`, en tiempo corrido; `workdays`, solo en días hábiles (lunes a viernes, sin los festivos de `holidays`): el sábado, el domingo y un festivo no suben el ideal, así que el lunes no arranca con cuota "atrasada" que nadie iba a gastar |
+| `holidays` | vacío | Con `weeklyDays` en `workdays`, fechas `AAAA-MM-DD` separadas por coma que no cuentan como hábiles. Los días se cortan a la medianoche de tu hora local |
 | `longTurns` | 30 | Turnos sin un handoff nuevo desde los que se avisa de sesión larga |
 
 ## Privacidad

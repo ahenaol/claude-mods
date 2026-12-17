@@ -126,6 +126,75 @@ export const idealPercent = (resetsAtMs: number, windowMs: number, now: number):
   return Math.min(100, Math.max(0, elapsed * 100))
 }
 
+// ── Días hábiles (opción `weeklyDays`) ──
+// Con `workdays`, la semanal mide el ritmo solo sobre los días hábiles de su ventana: lunes a viernes,
+// sin los festivos de `holidays`. El sábado, el domingo y un festivo no suben el ideal, así que el fin
+// de semana no "regala" cuota y el lunes no arranca con un ideal que nadie gastó. Los días se cortan
+// a la medianoche de la hora local.
+export type Workdays = { holidays: ReadonlySet<string> }
+
+const localDay = (ms: number): string => {
+  const d = new Date(ms)
+  const pad = (n: number) => String(n).padStart(2, '0')
+
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+const isWorkday = (ms: number, w: Workdays): boolean => {
+  const wd = new Date(ms).getDay()
+
+  return wd !== 0 && wd !== 6 && !w.holidays.has(localDay(ms))
+}
+
+const nextMidnight = (ms: number): number => {
+  const d = new Date(ms)
+
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime()
+}
+
+// Tramos hábiles de [from, to): cada uno un día hábil (o la parte de él que cae en el intervalo).
+const workSpans = (from: number, to: number, w: Workdays): [number, number][] => {
+  const spans: [number, number][] = []
+  for (let t = from; t < to; ) {
+    const end = Math.min(nextMidnight(t), to)
+    if (isWorkday(t, w)) spans.push([t, end])
+    t = end
+  }
+
+  return spans
+}
+
+export const workMs = (from: number, to: number, w: Workdays): number =>
+  workSpans(from, to, w).reduce((a, [s, e]) => a + e - s, 0)
+
+// El ideal en días hábiles. Si la ventana no tiene ninguno (una semana de festivos), vuelve al
+// tiempo corrido.
+export const workIdealPercent = (resetsAtMs: number, windowMs: number, now: number, w: Workdays): number => {
+  const start = resetsAtMs - windowMs
+  const total = workMs(start, resetsAtMs, w)
+  if (total <= 0) return idealPercent(resetsAtMs, windowMs, now)
+
+  return Math.min(100, Math.max(0, (workMs(start, Math.min(now, resetsAtMs), w) / total) * 100))
+}
+
+// En días hábiles, el tiempo seco es desde el momento en que llegarías a 100 % hasta la renovación:
+// ese momento es cuando lo hábil transcurrido es 100 / proyección del total.
+export const workDryMs = (projected: number, resetsAtMs: number, windowMs: number, w: Workdays): number => {
+  if (projected <= 100) return 0
+  const start = resetsAtMs - windowMs
+  let left = workMs(start, resetsAtMs, w) * (100 / projected)
+  for (const [s, e] of workSpans(start, resetsAtMs, w)) {
+    if (left <= e - s) return resetsAtMs - (s + left)
+    left -= e - s
+  }
+
+  return 0
+}
+
+// "2026-12-25, 2027-01-01" o con punto y coma: las fechas bien formadas, el resto se ignora.
+export const parseHolidays = (text: string): Set<string> =>
+  new Set(String(text ?? '').split(/[\s,;]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)))
+
 export type Pace = 'holgado' | 'cerca' | 'excede'
 
 // Un solo mapa de color por ritmo: cámbialo aquí si prefieres otra semántica.
@@ -293,15 +362,24 @@ export const quotaView = (
   now: number,
   measuredAt: number,
   warn: number,
+  // Solo la semanal: medir el ritmo en días hábiles (opción `weeklyDays`).
+  workdays: Workdays | null = null,
 ): QuotaView => {
   if (now >= resetsAtMs) return { kind: 'renewed' }
-  const ideal = idealPercent(resetsAtMs, windowMs, now)
+  const ideal = workdays ? workIdealPercent(resetsAtMs, windowMs, now, workdays) : idealPercent(resetsAtMs, windowMs, now)
   const minIdeal = minIdealFor(windowMs)
   const projected = projectedPercent(percentUsed, ideal, minIdeal)
   const tone = paceOf(percentUsed, projected, warn)
   const leftMs = resetsAtMs - now
   // Agotada, el tiempo seco es lo que falta para renovar, haya o no proyección.
-  const dry = percentUsed >= 100 ? leftMs : tone === 'excede' ? dryMs(projected, windowMs) : null
+  const dry =
+    percentUsed >= 100
+      ? leftMs
+      : tone === 'excede'
+        ? workdays
+          ? workDryMs(projected, resetsAtMs, windowMs, workdays)
+          : dryMs(projected, windowMs)
+        : null
 
   return {
     kind: 'live',

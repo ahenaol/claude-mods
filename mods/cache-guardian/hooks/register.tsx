@@ -37,6 +37,7 @@ import {
   barRuns,
   formatShort,
   quotaView,
+  parseHolidays,
   CHECK,
   PRICE_KEEP,
   PRICE_MIN_SAMPLES,
@@ -97,6 +98,8 @@ let cfg = {
   autoHandoff: true,
   showQuota: true,
   showModel: true,
+  weeklyDays: 'all',
+  holidays: new Set<string>(),
 }
 let probe: { gapMs: number; tokens: number } | null = null
 let warned = 0
@@ -577,6 +580,8 @@ export const register: Register = (on, options) => {
     autoHandoff: Boolean(options.autoHandoff),
     showQuota: Boolean(options.showQuota),
     showModel: Boolean(options.showModel),
+    weeklyDays: String(options.weeklyDays ?? 'all'),
+    holidays: parseHolidays(String(options.holidays ?? '')),
   }
 
   // Una vez por proceso y en cada recarga de la mod; nunca tras /clear ni /resume (eso lo cubre sync).
@@ -1059,7 +1064,8 @@ export const register: Register = (on, options) => {
     const quotaParts = windows.map(w => {
       const spec = WINDOWS[w.kind]!
       const label = isJoined || !isTerminal ? spec.label.trim() : spec.label
-      const v = quotaView(w.percentUsed, Date.parse(w.resetsAt!), spec.ms, now, measuredAt, cfg.quotaWarn)
+      const workdays = w.kind === 'seven_day' && cfg.weeklyDays === 'workdays' ? { holidays: cfg.holidays } : null
+      const v = quotaView(w.percentUsed, Date.parse(w.resetsAt!), spec.ms, now, measuredAt, cfg.quotaWarn, workdays)
       if (v.kind === 'renewed') {
         return { key: w.kind, label, body: <Text key={`${w.kind}b`} dimColor>renovada</Text> }
       }

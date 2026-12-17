@@ -1,6 +1,6 @@
 {
   "name": "cache-guardian",
-  "version": "3.13.2",
+  "version": "3.14.0",
   "description": "Reloj de caché, cuota (5 h y semanal) frente al ritmo ideal, handoff preventivo y guardián del regreso",
   "author": {
     "name": "Alejandro Henao Loaiza",
@@ -81,6 +81,22 @@
       "title": "Mostrar modelo y esfuerzo",
       "description": "Prefijo con el modelo activo y su nivel de esfuerzo",
       "default": true
+    },
+    "weeklyDays": {
+      "type": "string",
+      "title": "Días de la semanal",
+      "description": "all mide el ritmo semanal en tiempo corrido; workdays solo en días hábiles (lunes a viernes, sin los festivos de holidays)",
+      "options": [
+        "all",
+        "workdays"
+      ],
+      "default": "all"
+    },
+    "holidays": {
+      "type": "string",
+      "title": "Festivos",
+      "description": "Con weeklyDays en workdays: fechas AAAA-MM-DD separadas por coma que no cuentan como hábiles",
+      "default": ""
     }
   }
 }

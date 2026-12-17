@@ -2,6 +2,13 @@
 
 Todos los cambios relevantes de `cache-guardian`. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [3.14.0] - 17/12/2026
+
+### Agregado
+
+- Opción `weeklyDays`: con `workdays`, el ritmo de la semanal se mide solo sobre los días hábiles de su ventana, de lunes a viernes. El ideal no sube el sábado, el domingo ni los festivos, y el tiempo sin cuota (`−1d 4h`) se calcula igual. Con `all`, el valor por defecto, todo sigue como antes.
+- Opción `holidays`: fechas `AAAA-MM-DD`, separadas por coma, que con `workdays` no cuentan como hábiles. Si una ventana no tiene ningún día hábil, se vuelve al tiempo corrido.
+
 ## [3.13.2] - 17/12/2026
 
 ### Cambiado
@@ -150,6 +157,7 @@ Todos los cambios relevantes de `cache-guardian`. El formato sigue [Keep a Chang
 
 - Primera versión pública del diseño actual: franja de dos zonas (cuota y sesión), cuota de 5 h y semanal con proyección al renovar, reloj de caché, handoff preventivo y guardián del regreso.
 
+[3.14.0]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.14.0
 [3.13.2]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.13.2
 [3.13.1]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.13.1
 [3.13.0]: https://github.com/ahenaol/claude-mods/tree/abd8a1c/mods/cache-guardian
