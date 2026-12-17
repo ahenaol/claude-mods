@@ -136,12 +136,12 @@ export const PACE_COLOR: Record<Pace, string> = {
 }
 
 /** Marca de tu consumo real en la barra de cuota. */
-export const QUOTA_MARK = '∆'
+export const QUOTA_MARK = '▼'
 
 // Barra de `width` celdas: `━` hasta el % ideal (el tiempo transcurrido de la ventana) y `─`
-// el resto, con la marca `∆` en el % real: la barra es el reloj y la marca eres tú.
-// `∆` y no `●` ni `▶`: está en las fuentes de ancho fijo comunes (IBM Plex Mono, Fira Code), así que
-// no se toma de otra fuente ni queda corrido sobre la línea.
+// el resto, con la marca `▼` en el % real: la barra es el reloj y la marca eres tú, como el
+// "usted está aquí" de un mapa. Si la fuente no trae `▼`, la terminal la toma de otra y puede quedar
+// corrida: "Solución de problemas" del README dice qué fuentes la traen.
 // Va al revés de lo habitual a propósito: el punto aislado es lo primero que mira el ojo, así que
 // lleva el dato que importa (el consumo) y la referencia queda en la barra, neutra.
 // El punto va *entre* celdas (la barra mide `width + 1`): si tapara una celda, una diferencia menor
@@ -499,9 +499,9 @@ export const legend = (c: { minTokens: number; softTokens: number; fullPercent: 
     '',
     'Dos zonas fijas. Arriba la cuenta (cuota), abajo esta sesión, pegada al prompt y con los botones.',
     '',
-    'Cuota:  5h ━━━∆────── 28% → 82% · ↻ 3h 22m',
-    '        sem ━━━━━──∆─── 71% → −1d 19h · ↻ 3d 7h',
-    '  ∆ dónde vas (color del ritmo) · ━ dónde deberías ir para llegar justo a 100 % (tiempo transcurrido) · ─ lo que falta.',
+    'Cuota:  5h ━━━▼────── 28% → 82% · ↻ 3h 22m',
+    '        sem ━━━━━──▼─── 71% → −1d 19h · ↻ 3d 7h',
+    '  ▼ dónde vas (color del ritmo) · ━ dónde deberías ir para llegar justo a 100 % (tiempo transcurrido) · ─ lo que falta.',
     '  28% usado → 82% proyectado: con cuánto llegarías al reinicio a este ritmo · ↻ cuánto falta para el reinicio.',
     '  → −1d 19h: a este ritmo se acaba antes del reinicio y quedarías ese tiempo sin cuota.',
     `  "≥55%" o "−4d 4h+": al inicio de la ventana (antes del ${PROJECTION_MIN_IDEAL} % en la de 5 h y del ${WEEKLY_MIN_IDEAL} %, ~1d 10h, en la semanal)`,

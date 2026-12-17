@@ -1,13 +1,13 @@
 # cache-guardian
 
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-3.13.1-6a4fd8.svg)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-3.13.2-6a4fd8.svg)](CHANGELOG.md)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-%E2%89%A5%202.1.289-d97757.svg)](https://claude.com/claude-code)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](../../LICENSE)
 
 **Cuida tu cuota y tu caché de prompts en Claude Code.** El mod agrega encima del prompt una franja con tres cosas: tu consumo de cuota frente al ritmo ideal, el estado de la caché y una alerta que escala a medida que se acerca su vencimiento. También deja escrito un resumen de la conversación antes de que la caché venza, para que retomar no cueste re-leer todo el contexto.
 
 ```text
-5h ━━━∆─────── 28% → 82% · ↻ 3h 22m  │  sem ∆━━──────── 4% → 22% · ↻ 5d 17h
+5h ━━━▼─────── 28% → 82% · ↻ 3h 22m  │  sem ▼━━──────── 4% → 22% · ↻ 5d 17h
 opus-5-5 · medium  │  118k/400k 30%  │  ◕ caché vence en 42m  │  ✔︎ handoff 12:53 +6      [ Actualizar handoff ]
 ```
 
@@ -72,7 +72,7 @@ La franja tiene dos zonas fijas. Arriba va la cuota, que es de la cuenta y cambi
 
 | Elemento | Significado |
 | --- | --- |
-| `∆` | Dónde vas: tu consumo real, en el color del ritmo. Dentro de la barra vas por debajo del ritmo ideal; más allá de su final, por encima |
+| `▼` | Dónde vas, como el "usted está aquí" de un mapa: tu consumo real, en el color del ritmo. Dentro de la barra vas por debajo del ritmo ideal; más allá de su final, por encima |
 | `━` y `─` | `━` es el tiempo transcurrido de la ventana, en neutro: dónde deberías ir para llegar a la renovación justo en 100 %; `─` es lo que falta |
 | `28%` | Consumo real de la ventana |
 | `→ 82%` | Proyección: con qué % llegarías al reinicio si sigues a este ritmo |
@@ -209,6 +209,7 @@ El mod no hace llamadas de red propias ni envía datos a terceros. La cuota y el
 | Cuenta 5 min con una suscripción de 1 h | Venía de la 3.11 o anterior, que aprendía 5 min de una sola pausa. La 3.12 lo descarta; si sigue, fija `ttl` en `1h` |
 | La tecla `h` no hace nada | La franja no tiene el foco: haz clic en ella o usa `ctrl+x tab` primero |
 | **Retomar limpio** deja el mensaje en el prompt | El motor no permitió reenviarlo: pulsa Enter y el handoff sale con él |
+| La marca `▼` o los círculos de la caché quedan corridos sobre la línea | Tu fuente no trae esos símbolos y la terminal los toma de otra. Usa una que los traiga: Iosevka (la variante Term), Menlo, Cascadia Mono o Monaspace. IBM Plex Mono no los trae, y a JetBrains Mono y Fira Code les falta alguno de los círculos |
 | El mod falla tras actualizar Claude Code | La API de mods está en *early access*: actualiza el mod o abre un issue |
 
 Para un diagnóstico detallado: `claude --debug`.

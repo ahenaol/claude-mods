@@ -2,6 +2,12 @@
 
 Todos los cambios relevantes de `cache-guardian`. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [3.13.2] - 17/12/2026
+
+### Cambiado
+
+- La marca de tu consumo en la barra de cuota pasa de `∆` a `▼`: `5h ━━━▼─────── 28%`. `▼` dice lo que la marca significa, "usted está aquí", como en un mapa; `∆` se leía como "incremento". Con una fuente que no trae `▼`, la terminal la toma de otra y puede quedar corrida: Iosevka, Menlo, Cascadia Mono, JetBrains Mono, Monaspace y Fira Code la traen.
+
 ## [3.13.1] - 16/12/2026
 
 ### Cambiado
@@ -144,6 +150,7 @@ Todos los cambios relevantes de `cache-guardian`. El formato sigue [Keep a Chang
 
 - Primera versión pública del diseño actual: franja de dos zonas (cuota y sesión), cuota de 5 h y semanal con proyección al renovar, reloj de caché, handoff preventivo y guardián del regreso.
 
+[3.13.2]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.13.2
 [3.13.1]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.13.1
 [3.13.0]: https://github.com/ahenaol/claude-mods/tree/abd8a1c/mods/cache-guardian
 [3.12.2]: https://github.com/ahenaol/claude-mods/tree/92e789a/mods/cache-guardian
