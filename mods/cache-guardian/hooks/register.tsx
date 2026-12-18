@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { Guardian, Handoff, QuotaWindow } from '../types'
+import type { Guardian, Handoff, Miss, QuotaWindow } from '../types'
 import {
   compactLimitOf,
   contextLimit,
@@ -20,7 +20,6 @@ import {
   hasHistory,
   isCommandText,
   contextHint,
-  effectiveTtl,
   effortAfterCommand,
   formatModel,
   formatOutlook,
@@ -29,10 +28,12 @@ import {
   handoffFile,
   showResumeWarm,
   isHighEffort,
-  learnTtl,
-  settleTtl,
-  addTtlVote,
   ttlMs,
+  clockStartOf,
+  describeCauses,
+  isMiss,
+  isTtl,
+  missLines,
   padPercent,
   barRuns,
   formatShort,
@@ -58,7 +59,11 @@ import {
 } from './logic'
 import type { QuotaMark, Samples, Ttl } from './logic'
 
+// Inicio del reloj de caché (ver readCache).
 const lastEnd = atom({ plugin: 'cache-guardian', key: 'lastEnd' } as const, null as number | null)
+const cacheTtl = atom({ plugin: 'cache-guardian', key: 'cacheTtl' } as const, '1h' as Ttl)
+const recache = atom({ plugin: 'cache-guardian', key: 'recache' } as const, null as number | null)
+const misses = atom({ plugin: 'cache-guardian', key: 'misses' } as const, [] as Miss[])
 const tokens = atom({ plugin: 'cache-guardian', key: 'tokens' } as const, 0)
 const isBusy = atom({ plugin: 'cache-guardian', key: 'isBusy' } as const, false)
 const turns = atom({ plugin: 'cache-guardian', key: 'turns' } as const, 0)
@@ -97,14 +102,14 @@ let cfg = {
   quotaWarn: 90,
   fullPercent: 85,
   longTurns: 30,
-  ttl: 'auto',
   autoHandoff: true,
   showQuota: true,
   showModel: true,
   weeklyDays: 'all',
   holidays: new Set<string>(),
 }
-let probe: { gapMs: number; tokens: number } | null = null
+// La próxima reescritura ya se avisó o la pidió el usuario (compactar, /model): el fallo se anota, sin aviso.
+let isRewriteExpected = false
 let warned = 0
 let bypass = false
 let autoTimer: { cancel: () => void } | null = null
@@ -123,14 +128,14 @@ let quotaBase: QuotaMark | null = null
 // modelo y nada más cobró dentro del turno (compactación, búsqueda web del servidor).
 let turnCost: { usd: number | null; units: number; models: Set<string>; isDirty: boolean } | null = null
 
-// Mediciones del TTL. Reemplaza a `cg.ttl` (3.11 y antes), que guardaba una sola medición y podía
-// quedar en '5m' por una reescritura que no venía del vencimiento.
-const TTL_KEY = 'cg.ttl.votes'
-const loadVotes = async ($: any): Promise<Ttl[]> => {
-  const v = await $.store.get(TTL_KEY)
-  return Array.isArray(v) ? v.filter((x): x is Ttl => x === '1h' || x === '5m') : []
-}
-const loadTtl = async ($: any): Promise<Ttl> => effectiveTtl(String(cfg.ttl), settleTtl(await loadVotes($)))
+// El último TTL que informó el motor, para cuando no informa (conversación retomada antes de su primera
+// petición). Hasta la 3.15 se aprendía de las pausas (`cg.ttl.votes`, que prune borra).
+const TTL_KEY = 'cg.ttl.engine'
+const loadTtl = async ($: any): Promise<Ttl> => read($, cacheTtl)
+
+// Tokens que reescribe el próximo mensaje con la caché fría: los del motor o, sin ellos (justo tras
+// compactar, o retomada sin peticiones), los del contexto.
+const rewriteTokens = async ($: any): Promise<number> => (await read($, recache)) ?? (await read($, tokens))
 
 // Claves de $.store. La de carpeta guarda el último handoff para ofrecerlo al abrir una conversación
 // nueva ahí; las de conversación guardan su propio handoff y cuándo respondió por última vez.
@@ -224,10 +229,36 @@ async function adoptQuota($: any) {
   await update($, quotaAt, () => shared.at)
 }
 
-// La caché se renueva con cada solicitud que llega a la API.
+// La caché se renueva con cada solicitud que llega a la API. Es el respaldo: readCache lo corrige con
+// el vencimiento del motor cuando lo hay.
 async function touch($: any, at: number) {
   await update($, lastEnd, () => at)
   await remember($)
+}
+
+// Lo que dice el motor de la caché (4.0). Su vencimiento se guarda como inicio del reloj (vencimiento
+// menos TTL), así la franja, el guardián y el handoff automático miden igual que antes. Sin dato del
+// motor queda lo que hay: la última respuesta, guardada por conversación. Entre una conversación y la
+// siguiente (/clear, /resume) no se lee: el dato podría ser de la que terminó.
+async function readCache($: any, given?: unknown) {
+  if (!(await read($, sessionKey))) return
+  const pc = (given !== undefined ? given : (await $.session.usage().catch(() => null))?.promptCache) as
+    | { expiresAt?: number; ttl?: unknown; recacheTokens?: number }
+    | null
+    | undefined
+  if (!pc || typeof pc !== 'object') return
+  if (isTtl(pc.ttl) && pc.ttl !== (await read($, cacheTtl))) {
+    const ttl = pc.ttl
+    await update($, cacheTtl, () => ttl)
+    await $.store.set(TTL_KEY, ttl)
+  }
+  await update($, recache, () => (typeof pc.recacheTokens === 'number' ? pc.recacheTokens : null))
+  const start = clockStartOf(pc)
+  if (start === null || start === (await read($, lastEnd))) return
+  await update($, lastEnd, () => start)
+  await remember($)
+  // Cualquier petición corre el vencimiento (también el handoff y las de dentro del turno).
+  if (!(await read($, isBusy))) await scheduleAuto($)
 }
 
 // Umbral de compactación de esta sesión. El desglose 'summary' se estima en local, sin solicitudes,
@@ -249,7 +280,9 @@ async function restore($: any) {
   await update($, sessionKey, () => id)
   await update($, turns, () => 0)
   await update($, isTaskDone, () => false)
-  probe = null
+  await update($, recache, () => null)
+  await update($, misses, () => [])
+  isRewriteExpected = false
   warned = 0
   endedId = ''
   autoTimer?.cancel()
@@ -305,6 +338,8 @@ async function restore($: any) {
       )
     }
   }
+  // Tras recargar la mod el motor ya sabe el vencimiento; al retomar, todavía no (queda la última respuesta).
+  await readCache($)
   // Tras recargar la mod o retomar con la caché tibia, el handoff automático sigue en pie.
   await scheduleAuto($)
 }
@@ -346,7 +381,7 @@ function queueSync($: any, tries = 0) {
 async function prune($: any) {
   const now = await $.clock.now()
   for (const k of (await $.store.keys()) as string[]) {
-    if (k.startsWith('cg.last./') || k.startsWith('handoff:') || k === 'cg.ttl') {
+    if (k.startsWith('cg.last./') || k.startsWith('handoff:') || k === 'cg.ttl' || k === 'cg.ttl.votes') {
       await $.store.delete(k)
     } else if (
       k.startsWith('cg.last.') ||
@@ -398,8 +433,9 @@ async function writeHandoff($: any): Promise<Written> {
     await $.store.set(ownKey(id), value)
     await $.store.set(folderKey(cwd), value)
     await update($, handoff, () => value)
-    // La consulta leyó la caché: el reloj de vencimiento vuelve a empezar.
+    // La consulta leyó la caché: el reloj de vencimiento vuelve a empezar (medido en F1 de la 4.0).
     await touch($, now)
+    await readCache($)
     try {
       const home = await $.env.get('HOME')
       const stamp = new Date(now).toLocaleString('es-CO', { hour12: false })
@@ -499,6 +535,9 @@ async function scheduleAuto($: any) {
     ) {
       const done = await writeOrWarn($)
       if (done) $.ui.toast('Handoff guardado antes de que venciera la caché', { timeoutMs: 6000 })
+    } else if (status.kind === 'warm' && status.leftMs > lead + 5000 && !(await read($, isBusy))) {
+      // Una petición corrió el vencimiento mientras esperaba: se agenda de nuevo.
+      await scheduleAuto($)
     }
   })
 }
@@ -561,6 +600,23 @@ async function learnPrice($: any, at: number) {
   if (value !== null) await update($, prices, p => ({ ...p, [model]: value }))
 }
 
+// Un fallo de caché con la caché tibia: se anota en la conversación y, si nadie lo esperaba, se avisa
+// con la causa que da el motor y lo que costó.
+async function checkMiss($: any, before: { isWarm: boolean; causes?: string[] }, usage: any) {
+  const isExpected = isRewriteExpected
+  isRewriteExpected = false
+  if (!before.isWarm || !isMiss(usage, cfg.minTokens)) return
+  const pc = (await $.session.usage().catch(() => null))?.promptCache
+  const cause = describeCauses(before.causes, pc?.lastMissCauses)
+  const written = Number(usage.cache_creation_input_tokens)
+  const share = await shareOf($, written)
+  const miss: Miss = { at: await $.clock.now(), tokens: written, cause, share }
+  await update($, misses, list => [...list, miss].slice(-20))
+  if (!isExpected) {
+    $.ui.toast(`La caché se reescribió (${cause}): ${formatTokens(written)} tokens${shareSuffix(share)}.`, { timeoutMs: 9000 })
+  }
+}
+
 async function resend($: any, text: string) {
   bypass = true
   await $.prompt.submit({ text, asUser: true })
@@ -579,7 +635,6 @@ export const register: Register = (on, options) => {
     quotaWarn: Number(options.quotaWarn),
     fullPercent: Number(options.fullPercent),
     longTurns: Number(options.longTurns),
-    ttl: String(options.ttl),
     autoHandoff: Boolean(options.autoHandoff),
     showQuota: Boolean(options.showQuota),
     showModel: Boolean(options.showModel),
@@ -596,6 +651,8 @@ export const register: Register = (on, options) => {
     quotaBase = null
     turnCost = null
     await loadLearned($)
+    const savedTtl = await $.store.get(TTL_KEY)
+    if (isTtl(savedTtl)) await update($, cacheTtl, () => savedTtl)
     // El modelo antes que restore: su aviso de caché fría dice el % con el precio de este modelo.
     await update($, modelName, () => '')
     try {
@@ -646,9 +703,11 @@ export const register: Register = (on, options) => {
       await update($, tokens, () => 0)
       await update($, turns, () => 0)
       await update($, isTaskDone, () => false)
+      await update($, recache, () => null)
+      await update($, misses, () => [])
       autoTimer?.cancel()
       autoTimer = null
-      probe = null
+      isRewriteExpected = false
       warned = 0
       turnCost = null
       // Se rehace apenas el motor pase a la conversación siguiente.
@@ -677,10 +736,10 @@ export const register: Register = (on, options) => {
     await update($, isBusy, () => false)
     // Conteo propio, guardado por conversación: sobrevive a --continue, /resume y recargas.
     await update($, turns, prev => prev + 1)
-    probe = null
     // Un turno que murió en un error de la API sin ninguna respuesta no renovó la caché.
     if (e.reason !== 'error' || isStepAnswered) {
       await touch($, now)
+      await readCache($)
       await shareQuota($, now)
       await scheduleAuto($)
     } else {
@@ -691,15 +750,19 @@ export const register: Register = (on, options) => {
     return result
   })
 
-  // Modelo y esfuerzo del turno en curso (el motor los resuelve en cada solicitud).
-  // Aprende el TTL en el primer paso tras una pausa: es la única solicitud que mide la caché tal
-  // como quedó. El uso del turno completo suma lecturas de los pasos siguientes y diluye la señal.
+  // Modelo y esfuerzo del turno en curso (el motor los resuelve en cada solicitud), y el detector de
+  // fallos: una petición del hilo principal que reescribe la mitad o más con la caché tibia.
   on('turn.step', async function* ($, e, next) {
+    let before: { isWarm: boolean; causes?: string[] } | null = null
     if (!e.agentId) {
       await update($, modelName, () => e.model)
       await update($, effortLevel, () => (e.effort === undefined ? '' : String(e.effort)))
+      const status = cacheStatus(await read($, lastEnd), await loadTtl($), await $.clock.now())
+      const pc = (await $.session.usage().catch(() => null))?.promptCache
+      before = { isWarm: status.kind === 'warm', causes: pc?.lastMissCauses }
     }
     const result = yield* next(e)
+    if (before && result.usage) await checkMiss($, before, result.usage)
     if (!e.agentId && result.usage) isStepAnswered = true
     // Todo lo que respondió dentro del turno, subagentes incluidos, para el precio por token.
     if (turnCost && result.usage) {
@@ -707,15 +770,6 @@ export const register: Register = (on, options) => {
       turnCost.models.add(modelKey(String(result.usage.model ?? e.model)))
     }
     if (turnCost && result.serverToolUses?.length) turnCost.isDirty = true
-    if (!e.agentId && e.index === 0 && probe) {
-      const u = result.usage
-      if (u && String(cfg.ttl) === 'auto') {
-        const total = u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens
-        const learned = learnTtl(probe.gapMs, probe.tokens, u.cache_creation_input_tokens, total)
-        if (learned) await $.store.set(TTL_KEY, addTtlVote(await loadVotes($), learned))
-      }
-      probe = null
-    }
 
     return result
   })
@@ -723,6 +777,8 @@ export const register: Register = (on, options) => {
   // Una compactación dentro del turno cobra sin pasar por turn.step: ese turno no sirve para el precio.
   on('session.compact', async ($, e, next) => {
     if (turnCost) turnCost.isDirty = true
+    // La petición que sigue escribe la conversación compactada: es lo esperado, no un fallo que avisar.
+    isRewriteExpected = true
     const result = await next(e)
     // /autocompact cambia el umbral; tras compactar es buen momento para releerlo.
     await refreshCompactAt($)
@@ -742,6 +798,7 @@ export const register: Register = (on, options) => {
       await learnRate($, e.rateLimits, e.cost?.usd, at)
     }
     await update($, windowSize, () => e.context.window)
+    if (e.changed.includes('promptCache')) await readCache($, e.promptCache)
     if (tk < cfg.softTokens) {
       // Tras compactar o limpiar, los avisos vuelven a estar disponibles.
       warned = 0
@@ -779,6 +836,7 @@ export const register: Register = (on, options) => {
     const end = await read($, lastEnd)
     const tk = await read($, tokens)
     const status = cacheStatus(end, ttl, now)
+    const rt = await rewriteTokens($)
 
     const isCommand = isCommandText(e.text.trimStart())
     const isTyped = e.origin.kind === 'composer'
@@ -816,8 +874,6 @@ export const register: Register = (on, options) => {
 
     if (!isGuardable) {
       bypass = false
-      // Sin guardián (adjuntos, comandos, caché tibia) igual se mide el re-cacheo para aprender el TTL.
-      if (end !== null && isTyped && !isCommand) probe = { gapMs: now - end, tokens: tk }
 
       return next(await attach(e))
     }
@@ -828,7 +884,7 @@ export const register: Register = (on, options) => {
     await update($, guardian, () => ({
       text: e.text,
       coldMs: status.kind === 'cold' ? status.coldMs : 0,
-      tokens: tk,
+      tokens: rt,
       hasHandoff: Boolean(h),
       missedTurns: missed,
     }))
@@ -836,7 +892,7 @@ export const register: Register = (on, options) => {
     if (!placed.isPlaced) {
       // Sin panel no hay forma de elegir: el mensaje sigue su curso y no se pierde.
       await update($, guardian, () => null)
-      $.ui.toast(`Caché fría: este mensaje re-cachea ${formatTokens(tk)} tokens${shareSuffix(await shareOf($, tk))} (sin panel para elegir).`, {
+      $.ui.toast(`Caché fría: este mensaje re-cachea ${formatTokens(rt)} tokens${shareSuffix(await shareOf($, rt))} (sin panel para elegir).`, {
         timeoutMs: 8000,
       })
 
@@ -971,9 +1027,24 @@ export const register: Register = (on, options) => {
     return result
   })
 
+  // /model reescribe la caché entera (medido): con la caché tibia y contexto grande, se avisa el costo
+  // al cambiar, y el fallo de la próxima petición se anota sin repetir el aviso. /effort no la rompe
+  // (medido en F1 de la 4.0), así que no avisa.
   on('command.run', { command: 'model' }, async ($, e, next) => {
+    const from = String(await $.session.model().catch(() => ''))
     const result = await next(e)
     await afterModelCommand($, e, result.text)
+    const to = String(await $.session.model().catch(() => ''))
+    if (from && to && from !== to) {
+      const status = cacheStatus(await read($, lastEnd), await loadTtl($), await $.clock.now())
+      const rt = await rewriteTokens($)
+      if (status.kind === 'warm' && rt > cfg.minTokens) {
+        isRewriteExpected = true
+        $.ui.toast(`Cambiaste de modelo: tu próximo mensaje reescribe ${formatTokens(rt)} tokens${shareSuffix(await shareOf($, rt))}.`, {
+          timeoutMs: 8000,
+        })
+      }
+    }
 
     return result
   })
@@ -997,7 +1068,9 @@ export const register: Register = (on, options) => {
       model: model ? modelKey(model) : '',
     })
 
-    return { text: `${legend(cfg)}\n\n${status}` }
+    const lines = missLines(await read($, misses), await $.clock.now())
+
+    return { text: `${legend(cfg)}\n\n${lines}\n\n${status}` }
   })
 
   // Franja sobre el prompt, en dos zonas de posición fija para que nada salte de lugar:
@@ -1335,13 +1408,14 @@ export const register: Register = (on, options) => {
     // Caché fría con contexto grande: una línea propia que dice el costo. Llega casi siempre mientras no
     // estás, así que la línea extra no mueve nada que estés leyendo.
     // Con el % aprendido, el costo va primero: es lo que se decide, y la línea se corta por el final.
-    const share = isCold ? await shareOf($, tk) : null
+    const rt = isStale ? tk : ((await read($, recache)) ?? tk)
+    const share = isCold ? await shareOf($, rt) : null
     const banner = isCold ? (
       <Box key="banner">
         <Text backgroundColor="red" color="black" bold wrap={e.surface === 'terminal' ? 'truncate-end' : 'wrap'}>
           {share === null
-            ? ` ▲ Tu próximo mensaje reescribe ${formatTokens(tk)} tokens de contexto a precio completo `
-            : ` ▲ Tu próximo mensaje cuesta ${formatShare(share)} de tu 5h: reescribe ${formatTokens(tk)} tokens de contexto `}
+            ? ` ▲ Tu próximo mensaje reescribe ${formatTokens(rt)} tokens de contexto a precio completo `
+            : ` ▲ Tu próximo mensaje cuesta ${formatShare(share)} de tu 5h: reescribe ${formatTokens(rt)} tokens de contexto `}
         </Text>
       </Box>
     ) : null

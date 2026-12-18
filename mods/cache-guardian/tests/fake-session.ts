@@ -17,8 +17,11 @@ export type Fake = {
   compactAt: number | undefined
   // Costo acumulado de la sesión que informa el motor; sin él, el motor no lleva la cuenta.
   usd: number | undefined
+  // Lo que informa el motor de la caché (4.0); undefined, como en un motor viejo o recién retomada.
+  promptCache: { isWarm: boolean; ttl: '1h' | '5m'; expiresAt?: number; recacheTokens?: number; lastMissCauses?: string[] } | undefined
   fork: { isAnswered: true; text: string; usage: object } | { isAnswered: false; reason: string; status?: number }
   forks: number
+  model: string
   toasts: string[]
   // Lo que la mod guarda en $.store, para leerlo desde la prueba.
   store: Map<string, unknown>
@@ -35,8 +38,10 @@ export function fakeSession(on: any, store: Record<string, unknown> = {}) {
     window: 1_000_000,
     compactAt: undefined,
     usd: undefined,
+    promptCache: undefined,
     fork: { isAnswered: true, text: '## Objetivo\nProbar el handoff.', usage: {} },
     forks: 0,
+    model: 'claude-opus-5-5',
     toasts: [],
     store: new Map(Object.entries(store)),
   }
@@ -57,7 +62,7 @@ export function fakeSession(on: any, store: Record<string, unknown> = {}) {
   on('session.cwd', () => ({ value: CWD }) as never)
   on('session.turns', () => ({ value: f.turns }) as never)
   on('session.messages', () => ({ value: f.messages }) as never)
-  on('session.model', () => ({ value: 'claude-opus-5-5' }) as never)
+  on('session.model', () => ({ value: f.model }) as never)
   on('session.usage', (_$: any, e: any) =>
     ({
       value: {
@@ -71,6 +76,7 @@ export function fakeSession(on: any, store: Record<string, unknown> = {}) {
         },
         rateLimits: [],
         ...(f.usd === undefined ? {} : { cost: { usd: f.usd } }),
+        ...(f.promptCache === undefined ? {} : { promptCache: f.promptCache }),
       },
     }) as never,
   )

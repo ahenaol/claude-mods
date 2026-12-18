@@ -1,3 +1,5 @@
+import type { PromptCacheMissCause } from 'claude-code'
+
 // Lógica pura del mod: sin acceso a `$`, para poder probarla aislada.
 
 const MINUTE = 60_000
@@ -28,53 +30,72 @@ export type Ttl = '1h' | '5m'
 
 export const ttlMs = (ttl: Ttl): number => (ttl === '5m' ? 5 * MINUTE : HOUR)
 
-// TTL efectivo: lo fijado en la opción o, en `auto`, lo aprendido (1 h mientras no haya dato).
-export const effectiveTtl = (option: string, learned: Ttl | null): Ttl =>
-  option === '5m' || option === '1h' ? option : (learned ?? '1h')
+export const isTtl = (v: unknown): v is Ttl => v === '1h' || v === '5m'
 
-// Aprende el TTL de una pausa de 6 a 55 min con más de 20k tokens: si la caché re-escribió
-// el 80 % o más del contexto, venció (5m); si escribió el 30 % o menos, seguía tibia (1h).
-export const learnTtl = (
-  gapMs: number,
-  contextTokens: number,
-  written: number,
-  total: number,
-): Ttl | null => {
-  if (gapMs < 6 * MINUTE || gapMs > 55 * MINUTE || contextTokens < 20_000 || total <= 0) {
-    return null
-  }
-  const ratio = written / total
-  if (ratio >= 0.8) return '5m'
-  if (ratio <= 0.3) return '1h'
+// Desde la 4.0 el TTL y el vencimiento los da el motor (`promptCache` de `$.session.usage()`). El
+// reloj de la franja se sigue midiendo desde un inicio: el del motor es su vencimiento menos el TTL.
+// null si el motor no informa (motor viejo, o conversación retomada antes de su primera petición).
+export const clockStartOf = (pc: { expiresAt?: number; ttl?: unknown } | null | undefined): number | null =>
+  pc && typeof pc.expiresAt === 'number' && isTtl(pc.ttl) ? pc.expiresAt - ttlMs(pc.ttl) : null
 
-  return null
+// Un fallo de caché es una petición que reescribe la mitad o más de su entrada. Medido el 17/12/2026 en
+// 13.372 peticiones de 40k o más: un acierto escribe 1.500 tokens de mediana, y un vencimiento real
+// reescribe del 60 al 80 %, no el 100 % (el comienzo del prompt sigue en caché por otras sesiones).
+export const MISS_SHARE = 0.5
+
+export const isMiss = (u: TokenUsage, minTokens: number): boolean => {
+  const total = u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens
+
+  return total > minTokens && u.cache_creation_input_tokens >= MISS_SHARE * total
 }
 
-// Las mediciones no pesan igual. Una reescritura chica tras 6 min o más prueba que la caché duró
-// al menos eso, así que una sola basta para '1h'. Una reescritura completa no prueba que venció:
-// si cambia el inicio de la conversación (un MCP que conecta, otras herramientas, un CLAUDE.md
-// editado, otro modelo), se reescribe todo aunque la caché siga viva. Por eso '5m' pide
-// TTL_STREAK mediciones seguidas, y mientras tanto queda lo que ya se sabía.
-export const TTL_STREAK = 2
-export const TTL_KEEP = 6
-
-export const settleTtl = (votes: readonly Ttl[]): Ttl | null => {
-  let settled: Ttl | null = null
-  let streak = 0
-  for (const v of votes) {
-    if (v === '1h') {
-      settled = '1h'
-      streak = 0
-    } else if (++streak >= TTL_STREAK) {
-      settled = '5m'
-    }
-  }
-
-  return settled
+// Las causas que informa el motor, en palabras. El tipo obliga a tenerlas todas.
+export const MISS_CAUSE: Record<PromptCacheMissCause, string> = {
+  system_prompt_changed: 'cambió el prompt del sistema',
+  tools_changed: 'cambiaron las herramientas',
+  model_changed: 'cambio de modelo',
+  fast_mode_changed: 'cambió el modo rápido',
+  cache_scope_or_ttl_changed: 'cambió el alcance o el TTL de la caché',
+  betas_changed: 'cambiaron las funciones beta',
+  effort_changed: 'cambio de esfuerzo',
+  thinking_mode_changed: 'cambió el modo de razonamiento',
+  thinking_display_changed: 'cambió cómo se muestra el razonamiento',
+  auto_mode_changed: 'cambió el modo automático',
+  overage_changed: 'cambió el uso sobre el plan',
+  extra_body_changed: 'cambiaron parámetros de la petición',
+  defer_loading_changed: 'cambió la carga diferida de herramientas',
+  messages_rewritten: 'se reescribió la conversación',
+  ttl_expired_5m: 'venció (TTL de 5 min)',
+  ttl_expired_1h: 'venció (TTL de 1 h)',
+  likely_server_side: 'probablemente del servidor',
+  unknown: 'causa desconocida',
 }
 
-// Suma una medición y guarda solo las últimas TTL_KEEP.
-export const addTtlVote = (votes: readonly Ttl[], v: Ttl): Ttl[] => [...votes, v].slice(-TTL_KEEP)
+export const UNREPORTED = 'causa no informada'
+
+// La causa de un fallo ya detectado. `lastMissCauses` no se borra tras un acierto ni trae fecha: si
+// quedó igual que antes de la petición, puede ser la de un fallo anterior, y no se afirma.
+export const describeCauses = (before: readonly string[] | undefined, after: readonly string[] | undefined): string => {
+  if (!after?.length) return UNREPORTED
+  if (before?.length && before.join() === after.join()) return UNREPORTED
+  const words = after.map(c => MISS_CAUSE[c as PromptCacheMissCause] ?? c)
+
+  return [...new Set(words)].join(', ')
+}
+
+export type Miss = { at: number; tokens: number; cause: string; share: number | null }
+
+// Líneas de /guardian con los fallos de la conversación.
+export const missLines = (misses: readonly Miss[], now: number): string => {
+  if (misses.length === 0) return 'Fallos de caché en esta conversación: ninguno.'
+  const rows = misses.map(
+    m =>
+      `  ${formatClock(m.at, now)} ${m.cause} · ${formatTokens(m.tokens)} tokens` +
+      (m.share === null ? '' : ` (${formatShare(m.share)} de tu 5h)`),
+  )
+
+  return [`Fallos de caché en esta conversación (${misses.length}):`, ...rows].join('\n')
+}
 
 export type CacheStatus =
   | { kind: 'empty' }
@@ -614,6 +635,8 @@ export const legend = (c: { minTokens: number; softTokens: number; fullPercent: 
     '    Amarillo en los últimos 5 min · pastilla "VENCE EN 0:48" en el último minuto, con la acción principal destacada.',
     '    Fría (○): una línea roja dice cuánto reescribe tu próximo mensaje, y el resto de la sesión se atenúa.',
     '    Cuando el mod ya aprendió tu consumo, la línea lo dice en % de tu ventana de 5 h (≈6%), además de los tokens.',
+    '    El vencimiento y el TTL los da Claude Code. Si la caché se reescribe estando tibia, un aviso dice la causa',
+    '    (cambio de modelo, herramientas, compactación…) y cuánto costó; abajo va la lista de esta conversación.',
     '  Handoff: hora del resumen guardado (con la fecha si no es de hoy); +3 son los turnos que no incluye.',
     `  Avisos en amarillo: compacta o retoma limpio (${c.fullPercent} %) · ¿tarea nueva? (tras un commit) · sesión larga.`,
     '',

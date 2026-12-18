@@ -14,6 +14,15 @@ export type Handoff = {
   isConsumed: boolean
 }
 
+// Un fallo de caché con la caché tibia (4.0): cuándo, cuántos tokens reescribió, la causa en palabras y su
+// costo en % de la ventana de 5 h (null mientras el mod no lo ha aprendido).
+export type Miss = {
+  at: number
+  tokens: number
+  cause: string
+  share: number | null
+}
+
 export type Guardian = {
   text: string
   coldMs: number
@@ -25,7 +34,14 @@ export type Guardian = {
 declare module 'claude-code' {
   interface PluginState {
     'cache-guardian': {
+      // Inicio del reloj de caché: el vencimiento del motor menos el TTL, o la última respuesta si el
+      // motor no lo informa.
       lastEnd: number | null
+      // TTL que informa el motor; el último visto mientras no informe.
+      cacheTtl: '1h' | '5m'
+      // Tokens que reescribe la próxima petición si la caché está fría, según el motor; null sin dato.
+      recache: number | null
+      misses: Miss[]
       tokens: number
       isBusy: boolean
       turns: number

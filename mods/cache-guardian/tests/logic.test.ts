@@ -12,7 +12,6 @@ import {
   cacheStatus,
   formatSeconds,
   contextHint,
-  effectiveTtl,
   effortAfterCommand,
   formatModel,
   formatOutlook,
@@ -22,9 +21,10 @@ import {
   handoffFile,
   showResumeWarm,
   idealPercent,
-  learnTtl,
-  settleTtl,
-  addTtlVote,
+  clockStartOf,
+  describeCauses,
+  isMiss,
+  missLines,
   paceOf,
   quotaView,
   barRuns,
@@ -158,29 +158,46 @@ test('el reloj de caché distingue tibia de fría', () => {
   expect(cacheStatus(0, '5m', 2 * HOUR)).toEqual({ kind: 'cold', coldMs: 2 * HOUR - 5 * MIN })
 })
 
-test('el TTL en auto se aprende de la pausa y de lo re-escrito', () => {
-  expect(effectiveTtl('auto', null)).toBe('1h')
-  expect(effectiveTtl('auto', '5m')).toBe('5m')
-  expect(effectiveTtl('1h', '5m')).toBe('1h')
-  expect(learnTtl(20 * MIN, 50_000, 45_000, 50_000)).toBe('5m')
-  expect(learnTtl(20 * MIN, 50_000, 10_000, 50_000)).toBe('1h')
-  expect(learnTtl(20 * MIN, 50_000, 25_000, 50_000)).toBeNull()
-  // Pausa fuera de 6 a 55 min o contexto chico: no aprende.
-  expect(learnTtl(2 * MIN, 50_000, 45_000, 50_000)).toBeNull()
-  expect(learnTtl(20 * MIN, 10_000, 9_000, 10_000)).toBeNull()
+test('el inicio del reloj sale del vencimiento del motor', () => {
+  expect(clockStartOf({ expiresAt: 2 * HOUR, ttl: '1h' })).toBe(HOUR)
+  expect(clockStartOf({ expiresAt: 10 * MIN, ttl: '5m' })).toBe(5 * MIN)
+  // Sin vencimiento (nada en caché) o sin dato del motor: no hay inicio.
+  expect(clockStartOf({ ttl: '1h' })).toBeNull()
+  expect(clockStartOf(null)).toBeNull()
 })
 
-test('una sola reescritura completa no basta para concluir 5m', () => {
-  expect(settleTtl([])).toBeNull()
-  // Un MCP que conecta reescribe todo aunque la caché siga viva: una medición no cambia nada.
-  expect(settleTtl(['5m'])).toBeNull()
-  expect(settleTtl(['1h', '5m'])).toBe('1h')
-  // Dos seguidas sí: la cuenta pasó a una API key o a un plan de 5 min.
-  expect(settleTtl(['1h', '5m', '5m'])).toBe('5m')
-  // Una reescritura chica tras la pausa prueba que la caché seguía viva y corta la racha.
-  expect(settleTtl(['5m', '1h', '5m'])).toBe('1h')
-  expect(settleTtl(['5m', '5m', '1h'])).toBe('1h')
-  expect(addTtlVote(['1h', '1h', '1h', '1h', '1h', '1h'], '5m')).toEqual(['1h', '1h', '1h', '1h', '1h', '5m'])
+const use = (written: number, read: number) => ({
+  input_tokens: 10,
+  output_tokens: 100,
+  cache_read_input_tokens: read,
+  cache_creation_input_tokens: written,
+})
+
+test('un fallo reescribe la mitad o más de una entrada grande', () => {
+  // Un vencimiento real reescribe del 60 al 80 %: el comienzo del prompt sigue en caché.
+  expect(isMiss(use(70_000, 30_000), 40_000)).toBe(true)
+  expect(isMiss(use(1_500, 98_000), 40_000)).toBe(false)
+  // Zona gris (30 a 50 %): no se afirma.
+  expect(isMiss(use(40_000, 60_000), 40_000)).toBe(false)
+  // Contexto chico: no cuesta como para avisar.
+  expect(isMiss(use(20_000, 5_000), 40_000)).toBe(false)
+})
+
+test('la causa del fallo sale del motor, salvo que no haya cambiado', () => {
+  expect(describeCauses(undefined, ['model_changed', 'effort_changed'])).toBe('cambio de modelo, cambio de esfuerzo')
+  expect(describeCauses(['ttl_expired_1h'], ['tools_changed'])).toBe('cambiaron las herramientas')
+  // La lista no se borra tras un acierto: igual que antes puede ser la de un fallo anterior.
+  expect(describeCauses(['model_changed'], ['model_changed'])).toBe('causa no informada')
+  expect(describeCauses(['model_changed'], undefined)).toBe('causa no informada')
+  // Una causa nueva que el mod no conoce se muestra tal cual.
+  expect(describeCauses(undefined, ['algo_nuevo'])).toBe('algo_nuevo')
+})
+
+test('/guardian lista los fallos con su costo', () => {
+  expect(missLines([], 0)).toBe('Fallos de caché en esta conversación: ninguno.')
+  const text = missLines([{ at: 0, tokens: 113_000, cause: 'cambio de modelo', share: 5.2 }], 0)
+  expect(text).toMatch(/\(1\)/)
+  expect(text).toMatch(/cambio de modelo · 113k tokens \(≈5% de tu 5h\)/)
 })
 
 test('formatea tiempos y la ruta del handoff', () => {

@@ -17,17 +17,6 @@
   ],
   "types": "./types/index.d.ts",
   "userConfig": {
-    "ttl": {
-      "type": "string",
-      "title": "TTL de la caché",
-      "description": "auto lo aprende de tus pausas (asume 1h mientras tanto); 1h o 5m lo fijan",
-      "options": [
-        "auto",
-        "1h",
-        "5m"
-      ],
-      "default": "auto"
-    },
     "minTokens": {
       "type": "number",
       "title": "Contexto mínimo (tokens)",
