@@ -2,6 +2,21 @@
 
 Todos los cambios relevantes de `cache-guardian`. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [4.0.0] - 17/12/2026
+
+### Agregado
+
+- Detector de fallos de caché: una petición que reescribe la mitad o más de su entrada con la caché tibia. Si nadie lo pidió, un aviso dice la causa que informa Claude Code y lo que costó; `/guardian` lista los fallos de la conversación. Un cambio de modelo o una compactación se anotan sin aviso.
+
+### Cambiado
+
+- El vencimiento de la caché, su TTL y los tokens que reescribiría el próximo mensaje salen de lo que informa Claude Code (`promptCache`), no de una estimación. Justo al retomar una conversación, antes de su primera petición, Claude Code no lo informa y el mod mide desde la última respuesta, con el último TTL visto.
+- El handoff automático se vuelve a agendar si una petición corrió el vencimiento mientras esperaba.
+
+### Eliminado
+
+- La opción `ttl` y el aprendizaje del TTL a partir de las pausas. Es un cambio incompatible: quien la tenía fijada en `/config` ya no la ve.
+
 ## [3.15.1] - 17/12/2026
 
 ### Cambiado
@@ -176,6 +191,7 @@ Todos los cambios relevantes de `cache-guardian`. El formato sigue [Keep a Chang
 
 - Primera versión pública del diseño actual: franja de dos zonas (cuota y sesión), cuota de 5 h y semanal con proyección al renovar, reloj de caché, handoff preventivo y guardián del regreso.
 
+[4.0.0]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v4.0.0
 [3.15.1]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.15.1
 [3.15.0]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.15.0
 [3.14.0]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.14.0

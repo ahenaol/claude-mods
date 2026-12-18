@@ -1,6 +1,6 @@
 # cache-guardian
 
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-3.15.1-6a4fd8.svg)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-4.0.0-6a4fd8.svg)](CHANGELOG.md)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-%E2%89%A5%202.1.289-d97757.svg)](https://claude.com/claude-code)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](../../LICENSE)
 
@@ -43,7 +43,8 @@ La clave es escribir el handoff **mientras la caché sigue tibia**, no después.
 | --- | --- |
 | Cuota con proyección | Con qué % llegarías a la renovación, tanto en la ventana de 5 h como en la semanal |
 | Modelo y esfuerzo | Con qué modelo y nivel de esfuerzo estás gastando la cuota |
-| Reloj de caché | Si la caché está tibia o fría, cuánto le queda y cuánto pesa la conversación |
+| Reloj de caché | Si la caché está tibia o fría y cuánto le queda, según lo que informa Claude Code, y cuánto pesa la conversación |
+| Fallos de caché | Cuando la caché se reescribe estando tibia, un aviso dice la causa (herramientas que cambian, el prompt del sistema…) y cuánto costó |
 | Alertas que escalan | Avisos que suben de intensidad solo cuando hay costo real |
 | Costo en % de la cuota | Con la caché fría, cuánto de tu ventana de 5 h te cuesta el próximo mensaje (`≈6%`), aprendido de tu propio consumo |
 | Handoff | Un resumen escrito mientras releer el contexto todavía es barato |
@@ -133,10 +134,16 @@ La API no informa la cuota en tokens, solo el % usado. Por eso el mod aprende la
 | Cuánto cuesta un token de entrada del modelo activo | El costo de un turno frente a sus tokens, solo en turnos de un único modelo | 3 por modelo |
 
 ```text
-% de la reescritura = tokens del contexto × peso de escritura (2 con TTL de 1 h, 1,25 con 5 min) × precio por token × % por dólar
+% de la reescritura = tokens que reescribe × peso de escritura (2 con TTL de 1 h, 1,25 con 5 min) × precio por token × % por dólar
 ```
 
 Mientras faltan muestras, la línea roja dice solo los tokens; `/guardian` muestra cuánto falta. Es una estimación: el consumo de otras sesiones de la misma cuenta (otro equipo, claude.ai) se mezcla con el de esta, y el mod descarta lo sospechoso (saltos de más de 10 puntos, lecturas a más de 30 minutos de distancia) y usa la mediana. Lo aprendido se guarda en tu equipo y caduca si pasan 30 días sin muestras nuevas. Con API key no hay dato de cuota y la línea sigue en tokens.
+
+### Fallos de caché
+
+Desde la 4.0, el vencimiento, el TTL y los tokens que reescribiría el próximo mensaje los informa Claude Code; el mod ya no los estima. Con eso detecta un fallo: una petición que reescribe la mitad o más de su entrada con la caché todavía tibia. Un acierto escribe unos pocos miles de tokens; un vencimiento real reescribe del 60 al 80 %, porque el comienzo del prompt sigue en caché.
+
+Si nadie lo pidió, un aviso dice la causa que informa Claude Code y lo que costó: `La caché se reescribió (cambiaron las herramientas): 70k tokens (≈3% de tu ventana de 5 h)`. Un cambio de modelo y una compactación los pides tú (Claude Code ya advierte antes de cambiar de modelo), así que se anotan sin aviso. `/guardian` lista los fallos de la conversación con su causa y su costo. Cambiar el esfuerzo con `/effort` no rompe la caché.
 
 Cada color tiene un solo significado en toda la franja: el amarillo es "atención" y el rojo es "esto te cuesta cuota ahora", igual que en la cuota y en el contexto.
 
@@ -185,7 +192,6 @@ Las opciones se cambian desde `/config` o en `~/.claude/settings.json`, bajo `pl
 
 | Opción | Por defecto | Qué controla |
 | --- | --- | --- |
-| `ttl` | `auto` | TTL de la caché. `auto` lo aprende de tus pausas (asume 1 h mientras tanto): una pausa con la caché viva basta para 1 h, y 5 min pide dos pausas seguidas con todo reescrito, porque un MCP que conecta o un `CLAUDE.md` editado también lo reescriben todo; `1h` o `5m` lo fijan. Con API key, probablemente sea `5m` |
 | `minTokens` | 40000 | Por debajo no hay alertas de caché, handoff automático, guardián ni botones |
 | `softTokens` | 100000 | Desde aquí la franja marca contexto pesado y sale el primer aviso |
 | `hardTokens` | 150000 | Segundo aviso de contexto |
@@ -209,8 +215,8 @@ El mod no hace llamadas de red propias ni envía datos a terceros. La cuota y el
 | No veo la franja | Aparece después de la primera respuesta. Revisa `claude plugin list` y busca en el chat una línea tenue `cache-guardian:` con el motivo |
 | No aparece la cuota | Sin suscripción, antes de la primera respuesta, o con `showQuota` en `false` |
 | La línea roja no dice el % | El mod sigue aprendiendo: `/guardian` dice cuántas muestras faltan. Con API key no hay dato de cuota |
-| Dice "tibia" pero la caché estaba fría | Tu TTL es de 5 minutos y el mod todavía no lo aprendió (pide dos pausas): fija `ttl` en `5m` |
-| Cuenta 5 min con una suscripción de 1 h | Venía de la 3.11 o anterior, que aprendía 5 min de una sola pausa. La 3.12 lo descarta; si sigue, fija `ttl` en `1h` |
+| Dice "tibia" pero la caché estaba fría | Justo al retomar una conversación (`--resume`, `/resume`), Claude Code todavía no informa la caché: hasta tu primer mensaje, el mod mide desde la última respuesta con el último TTL visto |
+| Desapareció la opción `ttl` | Desde la 4.0 el TTL lo informa Claude Code; la opción ya no hace falta |
 | La tecla `h` no hace nada | La franja no tiene el foco: haz clic en ella o usa `ctrl+x tab` primero |
 | **Retomar limpio** deja el mensaje en el prompt | El motor no permitió reenviarlo: pulsa Enter y el handoff sale con él |
 | La marca `▼` o los círculos de la caché quedan corridos sobre la línea | Tu fuente no trae esos símbolos y la terminal los toma de otra. Usa una que los traiga: Iosevka (la variante Term), Menlo, Cascadia Mono o Monaspace. IBM Plex Mono no los trae, y a JetBrains Mono y Fira Code les falta alguno de los círculos |
@@ -226,7 +232,7 @@ cache-guardian/
 ├── hooks/
 │   ├── hooks.json               apunta al módulo
 │   ├── register.tsx             hooks y franja
-│   └── logic.ts                 lógica pura: ideal, ritmo, barra, TTL, niveles de alerta, costo en % de 5 h, formatos
+│   └── logic.ts                 lógica pura: ideal, ritmo, barra, niveles de alerta, fallos de caché, costo en % de 5 h, formatos
 ├── types/index.d.ts             contrato del estado del mod
 ├── tests/                       pruebas de la lógica, la franja, el handoff y el costo en % sobre una sesión simulada
 ├── CHANGELOG.md
