@@ -611,7 +611,8 @@ export const effortAfterCommand = (a: {
 // Ayuda de /guardian, con los umbrales configurados.
 export const legend = (c: { minTokens: number; softTokens: number; fullPercent: number; quotaWarn: number }): string =>
   [
-    'cache-guardian: cómo leer la franja',
+    // Claude Code ya antepone el nombre del mod a la respuesta de un comando.
+    'Cómo leer la franja',
     '',
     'Dos zonas fijas. Arriba la cuenta (CUOTA), abajo esta sesión (SESIÓN), pegada al prompt y con los botones.',
     '',
@@ -636,7 +637,8 @@ export const legend = (c: { minTokens: number; softTokens: number; fullPercent: 
     '    Fría (○): una línea roja dice cuánto reescribe tu próximo mensaje, y el resto de la sesión se atenúa.',
     '    Cuando el mod ya aprendió tu consumo, la línea lo dice en % de tu ventana de 5 h (≈6%), además de los tokens.',
     '    El vencimiento y el TTL los da Claude Code. Si la caché se reescribe estando tibia, un aviso dice la causa',
-    '    (cambio de modelo, herramientas, compactación…) y cuánto costó; abajo va la lista de esta conversación.',
+    '    (herramientas, prompt del sistema…) y cuánto costó. Un cambio de modelo o una compactación los pides tú:',
+    '    se anotan sin aviso. Abajo va la lista de esta conversación.',
     '  Handoff: hora del resumen guardado (con la fecha si no es de hoy); +3 son los turnos que no incluye.',
     `  Avisos en amarillo: compacta o retoma limpio (${c.fullPercent} %) · ¿tarea nueva? (tras un commit) · sesión larga.`,
     '',

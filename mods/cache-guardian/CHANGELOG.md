@@ -2,6 +2,13 @@
 
 Todos los cambios relevantes de `cache-guardian`. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [4.0.1] - 17/12/2026
+
+### Corregido
+
+- La leyenda de `/guardian` daba el cambio de modelo y la compactación como ejemplos de fallos que avisan. Esos dos se anotan sin aviso; los ejemplos pasan a ser las herramientas y el prompt del sistema.
+- El título de `/guardian` repetía `cache-guardian:`, que Claude Code ya antepone.
+
 ## [4.0.0] - 17/12/2026
 
 ### Agregado
@@ -191,6 +198,7 @@ Todos los cambios relevantes de `cache-guardian`. El formato sigue [Keep a Chang
 
 - Primera versión pública del diseño actual: franja de dos zonas (cuota y sesión), cuota de 5 h y semanal con proyección al renovar, reloj de caché, handoff preventivo y guardián del regreso.
 
+[4.0.1]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v4.0.1
 [4.0.0]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v4.0.0
 [3.15.1]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.15.1
 [3.15.0]: https://github.com/ahenaol/claude-mods/releases/tag/cache-guardian-v3.15.0
