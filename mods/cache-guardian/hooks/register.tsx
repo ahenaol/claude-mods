@@ -40,6 +40,7 @@ import {
   quotaView,
   parseHolidays,
   CHECK,
+  UNREPORTED,
   JOIN_COLUMNS,
   ZONE_PREFIX,
   ZONE_PREFIX_CELLS,
@@ -108,8 +109,10 @@ let cfg = {
   weeklyDays: 'all',
   holidays: new Set<string>(),
 }
-// La próxima reescritura ya se avisó o la pidió el usuario (compactar, /model): el fallo se anota, sin aviso.
-let isRewriteExpected = false
+// La próxima reescritura la pidió el usuario (compactar): el fallo se anota sin aviso y con esta causa.
+let expectedCause: string | null = null
+// Modelo de la última petición del hilo principal: si la siguiente usa otro, el fallo es por el cambio.
+let lastStepModel = ''
 let warned = 0
 let bypass = false
 let autoTimer: { cancel: () => void } | null = null
@@ -282,7 +285,8 @@ async function restore($: any) {
   await update($, isTaskDone, () => false)
   await update($, recache, () => null)
   await update($, misses, () => [])
-  isRewriteExpected = false
+  expectedCause = null
+  lastStepModel = ''
   warned = 0
   endedId = ''
   autoTimer?.cancel()
@@ -601,13 +605,15 @@ async function learnPrice($: any, at: number) {
 }
 
 // Un fallo de caché con la caché tibia: se anota en la conversación y, si nadie lo esperaba, se avisa
-// con la causa que da el motor y lo que costó.
-async function checkMiss($: any, before: { isWarm: boolean; causes?: string[] }, usage: any) {
-  const isExpected = isRewriteExpected
-  isRewriteExpected = false
+// con la causa que da el motor y lo que costó. Un cambio de modelo o una compactación los pidió el
+// usuario (Claude Code ya advierte antes de cambiar de modelo): se anotan sin aviso. Si el motor no
+// renovó la causa (volver al modelo anterior repite la misma lista), vale la que se sabe aquí.
+async function checkMiss($: any, before: { isWarm: boolean; causes?: string[] }, usage: any, known: string | null) {
   if (!before.isWarm || !isMiss(usage, cfg.minTokens)) return
   const pc = (await $.session.usage().catch(() => null))?.promptCache
-  const cause = describeCauses(before.causes, pc?.lastMissCauses)
+  const reported = describeCauses(before.causes, pc?.lastMissCauses)
+  const isExpected = known !== null
+  const cause = reported === UNREPORTED && known ? known : reported
   const written = Number(usage.cache_creation_input_tokens)
   const share = await shareOf($, written)
   const miss: Miss = { at: await $.clock.now(), tokens: written, cause, share }
@@ -707,7 +713,8 @@ export const register: Register = (on, options) => {
       await update($, misses, () => [])
       autoTimer?.cancel()
       autoTimer = null
-      isRewriteExpected = false
+      expectedCause = null
+      lastStepModel = ''
       warned = 0
       turnCost = null
       // Se rehace apenas el motor pase a la conversación siguiente.
@@ -762,7 +769,13 @@ export const register: Register = (on, options) => {
       before = { isWarm: status.kind === 'warm', causes: pc?.lastMissCauses }
     }
     const result = yield* next(e)
-    if (before && result.usage) await checkMiss($, before, result.usage)
+    if (before && result.usage) {
+      const model = modelKey(String(e.model))
+      const known = lastStepModel && model !== lastStepModel ? 'cambio de modelo' : expectedCause
+      lastStepModel = model
+      expectedCause = null
+      await checkMiss($, before, result.usage, known)
+    }
     if (!e.agentId && result.usage) isStepAnswered = true
     // Todo lo que respondió dentro del turno, subagentes incluidos, para el precio por token.
     if (turnCost && result.usage) {
@@ -778,7 +791,7 @@ export const register: Register = (on, options) => {
   on('session.compact', async ($, e, next) => {
     if (turnCost) turnCost.isDirty = true
     // La petición que sigue escribe la conversación compactada: es lo esperado, no un fallo que avisar.
-    isRewriteExpected = true
+    expectedCause = 'compactación'
     const result = await next(e)
     // /autocompact cambia el umbral; tras compactar es buen momento para releerlo.
     await refreshCompactAt($)
@@ -1027,24 +1040,9 @@ export const register: Register = (on, options) => {
     return result
   })
 
-  // /model reescribe la caché entera (medido): con la caché tibia y contexto grande, se avisa el costo
-  // al cambiar, y el fallo de la próxima petición se anota sin repetir el aviso. /effort no la rompe
-  // (medido en F1 de la 4.0), así que no avisa.
   on('command.run', { command: 'model' }, async ($, e, next) => {
-    const from = String(await $.session.model().catch(() => ''))
     const result = await next(e)
     await afterModelCommand($, e, result.text)
-    const to = String(await $.session.model().catch(() => ''))
-    if (from && to && from !== to) {
-      const status = cacheStatus(await read($, lastEnd), await loadTtl($), await $.clock.now())
-      const rt = await rewriteTokens($)
-      if (status.kind === 'warm' && rt > cfg.minTokens) {
-        isRewriteExpected = true
-        $.ui.toast(`Cambiaste de modelo: tu próximo mensaje reescribe ${formatTokens(rt)} tokens${shareSuffix(await shareOf($, rt))}.`, {
-          timeoutMs: 8000,
-        })
-      }
-    }
 
     return result
   })

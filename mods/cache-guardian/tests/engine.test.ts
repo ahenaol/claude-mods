@@ -26,9 +26,9 @@ function stepWith(on: any, f: any, written: () => number, total: number, after?:
   } as never)
 }
 
-async function step($: any) {
+async function step($: any, model = 'claude-opus-5-5') {
   await $.turn.start({ text: 'hola', turnId: 'tx' } as never)
-  for await (const _ of $.turn.step({ turnId: 'tx', index: 0, model: 'claude-opus-5-5', messageCount: 2 } as never)) {
+  for await (const _ of $.turn.step({ turnId: 'tx', index: 0, model, messageCount: 2 } as never)) {
     // Solo se consume el stream.
   }
   await $.turn.complete({ reason: 'answer', answer: '', durationMs: 1, isAborted: false, turnId: 'tx' } as never)
@@ -90,22 +90,17 @@ test('un acierto no avisa nada', async ($, on) => {
   expect(f.toasts.some(t => t.includes('reescribió'))).toBe(false)
 })
 
-test('/model avisa antes y el fallo que sigue se anota sin repetir el aviso', async ($, on) => {
+test('un cambio de modelo se anota sin aviso, aunque el motor repita la causa anterior', async ($, on) => {
   const { f } = fakeSession(on)
-  f.promptCache = { isWarm: true, ttl: '1h', expiresAt: NOW + HOUR, recacheTokens: 100_000 }
-  on('command.run', { command: 'model' }, async () => {
-    f.model = 'claude-sonnet-5-5'
-    return { text: '' }
-  })
-  stepWith(on, f, () => 90_000, 100_000, () => {
-    f.promptCache = { ...f.promptCache!, lastMissCauses: ['model_changed'] }
-  })
+  // Volver al modelo anterior deja la misma lista de causas (medido en F1): la causa sale del cambio.
+  f.promptCache = { isWarm: true, ttl: '1h', expiresAt: NOW + HOUR, recacheTokens: 100_000, lastMissCauses: ['model_changed'] }
+  let calls = 0
+  stepWith(on, f, () => (calls++ === 0 ? 1_500 : 90_000), 100_000)
   await start($)
   await turn($, f, 100_000)
-  await command($, 'model')
-  expect(f.toasts.some(t => t.startsWith('Cambiaste de modelo: tu próximo mensaje reescribe 100k tokens'))).toBe(true)
-  await step($)
-  expect(f.toasts.some(t => t.includes('La caché se reescribió'))).toBe(false)
+  await step($, 'claude-opus-5-5')
+  await step($, 'claude-sonnet-5-5')
+  expect(f.toasts.some(t => t.includes('reescribe') || t.includes('reescribió'))).toBe(false)
   const r = await command($, 'guardian')
   expect(r.text).toMatch(/cambio de modelo · 90k tokens/)
 })
